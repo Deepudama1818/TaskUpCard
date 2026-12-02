@@ -15,6 +15,8 @@ import {
   Tag,
   History,
   MessageSquare,
+  GitBranch,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -33,7 +35,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import Avatar from './Avatar.jsx';
 
-export default function TaskDetailDrawer({ taskId, users = [], onClose, onTaskMutated }) {
+export default function TaskDetailDrawer({ taskId, users = [], onClose, onOpenTask, onTaskMutated }) {
   const { user, isPrivileged } = useAuth();
   const { notify, confirm } = useToast();
 
@@ -46,8 +48,9 @@ export default function TaskDetailDrawer({ taskId, users = [], onClose, onTaskMu
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState('');
 
-  // Subtasks, Checklists, Tags, Time
-  const [newSubtask, setNewSubtask] = useState('');
+  // Child task cards, checklists, tags, time
+  const [newChildTitle, setNewChildTitle] = useState('');
+  const [creatingChild, setCreatingChild] = useState(false);
   const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [checklistItemDrafts, setChecklistItemDrafts] = useState({});
   const [newTag, setNewTag] = useState('');
@@ -198,40 +201,23 @@ export default function TaskDetailDrawer({ taskId, users = [], onClose, onTaskMu
     patchTask({ tags: task.tags.map((t) => t.name).filter((n) => n !== tagName) });
   };
 
-  const handleAddSubtask = async (e) => {
+  const handleCreateChildTask = async (e) => {
     e.preventDefault();
-    if (!newSubtask.trim()) return;
+    if (!newChildTitle.trim() || creatingChild) return;
+    setCreatingChild(true);
     try {
-      const res = await apiRequest(`/api/tasks/${taskId}/subtasks`, {
+      const res = await apiRequest(`/api/tasks/${taskId}/children`, {
         method: 'POST',
-        body: JSON.stringify({ title: newSubtask.trim() }),
+        body: JSON.stringify({ title: newChildTitle.trim() }),
       });
-      setTask(res.task);
-      setNewSubtask('');
+      if (res.task) setTask(res.task);
+      setNewChildTitle('');
+      notify(`Created child task card ${res.childTask?.task_code || ''}`, 'success');
       onTaskMutated?.();
     } catch (err) {
       notify(err.message, 'error');
-    }
-  };
-
-  const handleToggleSubtask = async (st) => {
-    try {
-      const res = await apiRequest(`/api/tasks/${taskId}/subtasks/${st.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ is_completed: !st.is_completed }),
-      });
-      setTask(res.task);
-    } catch (err) {
-      notify(err.message, 'error');
-    }
-  };
-
-  const handleDeleteSubtask = async (stId) => {
-    try {
-      const res = await apiRequest(`/api/tasks/${taskId}/subtasks/${stId}`, { method: 'DELETE' });
-      setTask(res.task);
-    } catch (err) {
-      notify(err.message, 'error');
+    } finally {
+      setCreatingChild(false);
     }
   };
 
@@ -434,11 +420,22 @@ export default function TaskDetailDrawer({ taskId, users = [], onClose, onTaskMu
   }, {});
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-sm">
-      <div className="w-full max-w-5xl glass-chrome h-full shadow-2xl border-l border-slate-200/80 dark:border-slate-800/80 flex flex-col">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-md">
+      <div className="w-full max-w-5xl glass-modal h-full border-l border-white/15 flex flex-col">
         {/* Top bar */}
         <header className="px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+            {task?.parent_task && (
+              <button
+                type="button"
+                onClick={() => onOpenTask?.(task.parent_task.id)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-[11px] font-mono font-semibold text-cyan-600 dark:text-cyan-300 hover:bg-cyan-500/25"
+                title={`Open parent task: ${task.parent_task.title}`}
+              >
+                <GitBranch className="w-3 h-3" />
+                Parent: {task.parent_task.task_code}
+              </button>
+            )}
             <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">
               {task?.task_code || 'Loading...'}
             </span>
@@ -712,57 +709,63 @@ export default function TaskDetailDrawer({ taskId, users = [], onClose, onTaskMu
                 )}
               </section>
 
-              {/* 3. Subtasks */}
+              {/* 3. Child Task Card Branches (Subtasks as individual linked cards) */}
               <section className="space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Subtasks ({task.subtasks.filter((s) => s.is_completed).length}/{task.subtasks.length})
-                </h3>
-                <div className="space-y-1.5">
-                  {task.subtasks.map((st) => (
-                    <div
-                      key={st.id}
-                      className="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 group"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSubtask(st)}
-                        className="flex items-center gap-2.5 text-sm text-left flex-1 min-w-0"
-                      >
-                        {st.is_completed ? (
-                          <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                        <span className={st.is_completed ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200'}>
-                          {st.title}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSubtask(st.id)}
-                        className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-600 p-1"
-                        aria-label="Delete subtask"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <GitBranch className="w-3.5 h-3.5 text-cyan-500" />
+                    Subtask Card Branches ({(task.child_tasks || []).length})
+                  </h3>
                 </div>
-                <form onSubmit={handleAddSubtask} className="flex gap-2">
+
+                {(task.child_tasks || []).length > 0 && (
+                  <div className="pl-3 border-l-2 border-cyan-500/40 space-y-2">
+                    {task.child_tasks.map((ct) => {
+                      const ctStatus = getStatusMeta(ct.status);
+                      const ctPriority = getPriorityMeta(ct.priority);
+                      return (
+                        <button
+                          key={ct.id}
+                          type="button"
+                          onClick={() => onOpenTask?.(ct.id)}
+                          className="w-full p-3 rounded-xl border border-slate-200/70 dark:border-white/10 bg-white/40 dark:bg-white/5 hover:border-cyan-500/50 text-left flex items-center justify-between gap-3 transition-all"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 text-[11px] font-mono">
+                              <span className="text-cyan-600 dark:text-cyan-300 font-bold">{ct.task_code}</span>
+                              <span className={`font-semibold ${ctStatus.textColor}`}>· {ctStatus.label}</span>
+                              <span className={`font-semibold ${ctPriority.textColor}`}>· {ctPriority.label}</span>
+                            </div>
+                            <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                              {ct.title}
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg glass-pill text-[11px] font-bold text-cyan-600 dark:text-cyan-300 shrink-0">
+                            Open <ArrowUpRight className="w-3 h-3" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <form onSubmit={handleCreateChildTask} className="flex gap-2">
                   <input
                     type="text"
-                    value={newSubtask}
-                    onChange={(e) => setNewSubtask(e.target.value)}
-                    placeholder="Add a subtask..."
+                    value={newChildTitle}
+                    onChange={(e) => setNewChildTitle(e.target.value)}
+                    placeholder="Add subtask as a new branched child task card..."
                     className="flex-1 px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    disabled={creatingChild}
+                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white shrink-0 disabled:opacity-50"
                   >
-                    Add
+                    {creatingChild ? 'Creating...' : '+ Branch Card'}
                   </button>
                 </form>
+
               </section>
 
               {/* 4. Checklists */}

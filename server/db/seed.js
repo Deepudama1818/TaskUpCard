@@ -89,12 +89,17 @@ export async function runSeed() {
     throw new Error('[DB] SUPER_ADMIN_PASSWORD is required to seed the default Super Admin.');
   }
   const superAdminPasswordHash = await bcrypt.hash(superAdminPassword, 10);
-  const demoPasswordHash = await bcrypt.hash('TaskUp2026!', 10);
   await ensureDefaultSuperAdmin(superAdminPasswordHash);
+  if (process.env.SEED_DEMO_DATA !== 'true') {
+    console.log('[DB] Seeded roles and Super Admin; demo workspace data is disabled.');
+    return;
+  }
+  const demoPasswordHash = await bcrypt.hash('TaskUp2026!', 10);
 
   const existingProjects = await pool.query('SELECT COUNT(*)::int AS count FROM projects');
   if (existingProjects.rows[0].count > 0) {
     console.log('[DB] Seed skipped: workspace data already exists (default Super Admin verified).');
+    await ensureTrainingSeed(demoPasswordHash);
     return;
   }
 
@@ -577,7 +582,136 @@ export async function runSeed() {
     );
   });
 
+  await ensureTrainingSeed(demoPasswordHash);
   console.log('[DB] Seed completed successfully.');
+}
+
+async function ensureTrainingSeed(demoPasswordHash) {
+  const existingPlanner = await pool.query('SELECT COUNT(*)::int AS count FROM program_planner');
+  if (existingPlanner.rows[0].count === 0) {
+    const plannerEntries = [
+      { week: 'Week 2', num: 2, start: '2026-11-23', end: '2026-11-27', sNum: 1, weekday: 'Monday', area: 'Pointers', topics: 'Pointers – pointer arithmetic, arrays and pointers, call by reference', next: 'S1: Overview and philosophy of data structures; abstract data types.' },
+      { week: 'Week 2', num: 2, start: '2026-11-23', end: '2026-11-27', sNum: 2, weekday: 'Wednesday', area: 'Dynamic memory allocation', topics: 'Dynamic memory allocation (malloc, calloc, realloc, free); structures, unions, typedef', next: 'S2: Complexity analysis (best, worst, average cases); asymptotic analysis.' },
+      { week: 'Week 2', num: 2, start: '2026-11-23', end: '2026-11-27', sNum: 3, weekday: 'Friday', area: 'Self-referential structures & C practice', topics: 'Self-referential structures; C practice – functions, arrays, pointers, structures', next: 'S3: List ADT (array-based vs linked list); singly linked list.' },
+      { week: 'Week 3', num: 3, start: '2026-11-30', end: '2026-12-05', sNum: 1, weekday: 'Monday', area: 'Abstract Data Types & Overview', topics: 'S1 – Overview and philosophy of data structures; need, costs and benefits; abstract data types', next: 'S1: Doubly linked list & circular linked list' },
+      { week: 'Week 3', num: 3, start: '2026-11-30', end: '2026-12-05', sNum: 2, weekday: 'Tuesday', area: 'Complexity & Asymptotic Analysis', topics: 'S2 – Complexity analysis (best, worst, average cases); asymptotic analysis (Big-O, Omega, Theta)', next: 'S2: Stack ADT & applications' },
+      { week: 'Week 3', num: 3, start: '2026-11-30', end: '2026-12-05', sNum: 3, weekday: 'Wednesday', area: 'List ADT & Singly Linked List', topics: 'S3 – List ADT (array-based vs linked list); singly linked list operations & portal exercises', next: 'S3: Queue ADT & circular queue' },
+      { week: 'Week 3', num: 3, start: '2026-11-30', end: '2026-12-05', sNum: 2, weekday: 'Thursday', area: 'Complexity & Asymptotic Analysis', topics: 'S2 – Recurrence relations, Master Theorem & recursion tree exercises', next: 'S2: Stack ADT & applications' },
+      { week: 'Week 3', num: 3, start: '2026-11-30', end: '2026-12-05', sNum: 3, weekday: 'Friday', area: 'List ADT & Singly Linked List', topics: 'S3 – Singly linked list reversal, cycle detection & portal practice', next: 'S3: Queue ADT & circular queue' },
+    ];
+    for (const p of plannerEntries) {
+      await pool.query(
+        `INSERT INTO program_planner (
+           program_name, institution, track_name, week_label, week_number,
+           start_date, end_date, session_number, weekday, topic_area, topics_to_cover, next_week_topics, planned_hours
+         ) VALUES ('VIT Bhopal | Winter 2026-27', 'VIT Bhopal', 'Data Structures & Analysis of Algorithms (CSD3009)', $1, $2, $3::date, $4::date, $5, $6, $7, $8, $9, 1.5)`,
+        [p.week, p.num, p.start, p.end, p.sNum, p.weekday, p.area, p.topics, p.next]
+      );
+    }
+  }
+
+  const existingSessions = await pool.query('SELECT COUNT(*)::int AS count FROM training_sessions');
+  if (existingSessions.rows[0].count > 0) {
+    return;
+  }
+
+  const usersRes = await pool.query('SELECT id, email, name FROM users');
+  const byEmail = Object.fromEntries(usersRes.rows.map((u) => [u.email.toLowerCase(), u]));
+  const findByName = (substr) =>
+    usersRes.rows.find((u) => u.name.toLowerCase().includes(substr.toLowerCase()));
+
+  const sai = byEmail['sai.deepak@iamneo.ai'] || findByName('sai deepak') || usersRes.rows[0];
+  const mohit = byEmail['2003mohitkhemani@gmail.com'] || findByName('mohit') || sai;
+  const varsha = byEmail['shree.varsha@iamneo.ai'] || findByName('varsha') || sai;
+  const aakhib = byEmail['skaakhib85@gmail.com'] || findByName('aakhib') || sai;
+  const raju = byEmail['raju.medisetti8226@gmail.com'] || findByName('raju') || sai;
+
+  await pool.query(
+    `INSERT INTO training_batches (batch_code, program_name, institution, course_name)
+     VALUES ('BL2026270500870', 'VIT_Bhopal_Winter_Sem_DAA', 'VIT Bhopal', 'CSD3009 – Data Structures and Analysis of Algorithms')
+     ON CONFLICT (batch_code) DO NOTHING`
+  );
+  const batchRow = (await pool.query("SELECT id FROM training_batches WHERE batch_code = 'BL2026270500870'")).rows[0];
+
+  // Seed sessions around the current week (2026-11-30 Mon .. 2026-12-04 Fri)
+  const sessions = [
+    // Sai Deepak (DAA-T01)
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-11-30', day: 'Monday', start: '13:15', end: '14:45', label: '13.15 - 14.45', period: 'Forenoon', slot: 'A1', cid: '878', status: 'reported', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Asymptotic notation, recurrence relations & linked list traversal', covered: 'Covered Big-O, Omega, Theta notations and singly linked list reversal lab.', outcome: 'conducted', present: 58, total: 64, portal: 'Yes', mins: 90, testDone: 54, testAvg: 91.4 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-11-30', day: 'Monday', start: '18:00', end: '19:30', label: '18.00 - 19.30', period: 'Evening', slot: 'A4', cid: '870', status: 'nothing_posted', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: '', covered: '', outcome: 'pending', present: null, total: 62, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-01', day: 'Tuesday', start: '10:05', end: '11:35', label: '10.05 - 11.35', period: 'Forenoon', slot: 'A3', cid: '880', status: 'planned', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Recursion trees, Master Theorem & doubly linked lists', covered: '', outcome: 'pending', present: null, total: 60, portal: 'Yes', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-01', day: 'Tuesday', start: '11:40', end: '13:10', label: '11.40 - 13.10', period: 'Forenoon', slot: 'A4', cid: '870', status: 'not_planned', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: '', covered: '', outcome: 'pending', present: null, total: 62, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-01', day: 'Tuesday', start: '18:00', end: '19:30', label: '18.00 - 19.30', period: 'Evening', slot: 'A2', cid: '873', status: 'not_planned', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: '', covered: '', outcome: 'pending', present: null, total: 59, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-02', day: 'Wednesday', start: '13:15', end: '14:45', label: '13.15 - 14.45', period: 'Forenoon', slot: 'A1', cid: '878', status: 'planned', module: 'M2 – Divide & Conquer; Merge Sort & Quick Sort', topics: 'Divide and conquer paradigm, Merge Sort complexity', covered: '', outcome: 'pending', present: null, total: 64, portal: 'Yes', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-02', day: 'Wednesday', start: '16:25', end: '17:55', label: '16.25 - 17.55', period: 'Evening', slot: 'A2', cid: '873', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 59, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-03', day: 'Thursday', start: '10:05', end: '11:35', label: '10.05 - 11.35', period: 'Forenoon', slot: 'A3', cid: '880', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 60, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-03', day: 'Thursday', start: '11:40', end: '13:10', label: '11.40 - 13.10', period: 'Forenoon', slot: 'A4', cid: '870', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 62, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-04', day: 'Friday', start: '13:15', end: '14:45', label: '13.15 - 14.45', period: 'Forenoon', slot: 'A1', cid: '878', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 64, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-04', day: 'Friday', start: '14:50', end: '16:20', label: '14.50 - 16.20', period: 'Forenoon', slot: 'A3', cid: '880', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 60, portal: '', mins: 0 },
+    { trainer: sai.id, code: 'DAA-T01', date: '2026-12-04', day: 'Friday', start: '18:00', end: '19:30', label: '18.00 - 19.30', period: 'Evening', slot: 'A2', cid: '873', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 59, portal: '', mins: 0 },
+    // Mohit Khemani (DAA-T02)
+    { trainer: mohit.id, code: 'DAA-T02', date: '2026-11-30', day: 'Monday', start: '08:30', end: '10:00', label: '8.30 - 10.00', period: 'Forenoon', slot: 'B1', cid: '864', status: 'reported', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Arrays & dynamic memory', covered: 'Solved 4 array rotation & two-pointer problems on portal.', outcome: 'conducted', present: 61, total: 65, portal: 'Yes', mins: 90, testDone: 58, testAvg: 94.2 },
+    { trainer: mohit.id, code: 'DAA-T02', date: '2026-11-30', day: 'Monday', start: '10:05', end: '11:35', label: '10.05 - 11.35', period: 'Forenoon', slot: 'B3', cid: '865', status: 'reported', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Linked lists & recursion', covered: 'Completed recursion practice and linked list cycle detection.', outcome: 'conducted', present: 57, total: 60, portal: 'Yes', mins: 90 },
+    { trainer: mohit.id, code: 'DAA-T02', date: '2026-12-01', day: 'Tuesday', start: '14:50', end: '16:20', label: '14.50 - 16.20', period: 'Forenoon', slot: 'B4', cid: '872', status: 'planned', module: 'M2 – Divide & Conquer', topics: 'QuickSort partitioning & randomized pivots', covered: '', outcome: 'pending', present: null, total: 63, portal: 'Yes', mins: 0 },
+    { trainer: mohit.id, code: 'DAA-T02', date: '2026-12-01', day: 'Tuesday', start: '18:00', end: '19:30', label: '18.00 - 19.30', period: 'Evening', slot: 'B5', cid: '884', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 61, portal: '', mins: 0 },
+    { trainer: mohit.id, code: 'DAA-T02', date: '2026-12-02', day: 'Wednesday', start: '08:30', end: '10:00', label: '8.30 - 10.00', period: 'Forenoon', slot: 'B1', cid: '864', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 65, portal: '', mins: 0 },
+    { trainer: mohit.id, code: 'DAA-T02', date: '2026-12-03', day: 'Thursday', start: '16:25', end: '17:55', label: '16.25 - 17.55', period: 'Evening', slot: 'B4', cid: '872', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 63, portal: '', mins: 0 },
+    // Shree Varsha AN (DAA-T03)
+    { trainer: varsha.id, code: 'DAA-T03', date: '2026-12-01', day: 'Tuesday', start: '08:30', end: '10:00', label: '8.30 - 10.00', period: 'Forenoon', slot: 'C1', cid: '868', status: 'reported', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Recursion & stack frames', covered: 'Delivered Tower of Hanoi & subset generation.', outcome: 'conducted', present: 59, total: 62, portal: 'Yes', mins: 90 },
+    { trainer: varsha.id, code: 'DAA-T03', date: '2026-12-01', day: 'Tuesday', start: '10:05', end: '11:35', label: '10.05 - 11.35', period: 'Forenoon', slot: 'C5', cid: '869', status: 'planned', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Binary search variants', covered: '', outcome: 'pending', present: null, total: 60, portal: 'Yes', mins: 0 },
+    // Shaik Aakhib (DAA-T04)
+    { trainer: aakhib.id, code: 'DAA-T04', date: '2026-11-30', day: 'Monday', start: '08:30', end: '10:00', label: '8.30 - 10.00', period: 'Forenoon', slot: 'D1', cid: '875', status: 'reported', module: 'M1 – Introduction', topics: 'Array sorting & prefix sums', covered: 'Covered prefix sum and Kadane algorithm problems.', outcome: 'conducted', present: 60, total: 64, portal: 'Yes', mins: 90 },
+    { trainer: aakhib.id, code: 'DAA-T04', date: '2026-12-01', day: 'Tuesday', start: '10:05', end: '11:35', label: '10.05 - 11.35', period: 'Forenoon', slot: 'D4', cid: '887', status: 'planned', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Linked list two-pointer patterns', covered: '', outcome: 'pending', present: null, total: 60, portal: 'Yes', mins: 0 },
+    { trainer: aakhib.id, code: 'DAA-T04', date: '2026-12-01', day: 'Tuesday', start: '16:25', end: '17:55', label: '16.25 - 17.55', period: 'Evening', slot: 'D2', cid: '885', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 62, portal: '', mins: 0 },
+    // Raju Medisetti (DAA-T05)
+    { trainer: raju.id, code: 'DAA-T05', date: '2026-11-30', day: 'Monday', start: '08:30', end: '10:00', label: '8.30 - 10.00', period: 'Forenoon', slot: 'E1', cid: '886', status: 'reported', module: 'M1 – Introduction', topics: 'Time complexity & recursion', covered: 'Completed M1 intro + portal warmup test.', outcome: 'conducted', present: 55, total: 58, portal: 'Yes', mins: 90 },
+    { trainer: raju.id, code: 'DAA-T05', date: '2026-12-01', day: 'Tuesday', start: '08:30', end: '10:00', label: '8.30 - 10.00', period: 'Forenoon', slot: 'E2', cid: '879', status: 'planned', module: 'M1 – Introduction; Arrays, Linked Lists and Recursion', topics: 'Linked lists & recursive backtracking', covered: '', outcome: 'pending', present: null, total: 58, portal: 'Yes', mins: 0 },
+    { trainer: raju.id, code: 'DAA-T05', date: '2026-12-01', day: 'Tuesday', start: '13:15', end: '14:45', label: '13.15 - 14.45', period: 'Forenoon', slot: 'E3', cid: '882', status: 'not_planned', module: '', topics: '', covered: '', outcome: 'pending', present: null, total: 60, portal: '', mins: 0 },
+  ];
+
+  for (const s of sessions) {
+    const isReported = s.status === 'reported';
+    const isPlanned = s.status === 'planned' || isReported;
+    await pool.query(
+      `INSERT INTO training_sessions (
+         batch_id, trainer_id, trainer_code, batch_code, program_name, institution, course_name,
+         session_date, weekday, start_time, end_time, time_label, period, slot_section, class_id,
+         duration_minutes, status, plan_module, plan_topics, portal_exercise_status,
+         planned_at, planned_by, day_outcome, topics_covered, report_summary,
+         students_present, students_total, test_completed_count, test_avg_percentage,
+         actual_minutes, reported_at, reported_by, source_type
+       ) VALUES ($1,$2,$3,'BL2026270500870','VIT_Bhopal_Winter_Sem_DAA','VIT Bhopal','CSD3009 – Data Structures and Analysis of Algorithms',$4::date,$5,$6,$7,$8,$9,$10,$11,90,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,'seed')`,
+      [
+        batchRow?.id || null,
+        s.trainer,
+        s.code,
+        s.date,
+        s.day,
+        s.start,
+        s.end,
+        s.label,
+        s.period,
+        s.slot,
+        s.cid,
+        s.status,
+        s.module,
+        s.topics,
+        s.portal,
+        isPlanned ? new Date(`${s.date}T08:00:00Z`).toISOString() : null,
+        isPlanned ? s.trainer : null,
+        s.outcome,
+        s.covered,
+        s.covered,
+        s.present,
+        s.total,
+        s.testDone || null,
+        s.testAvg || null,
+        s.mins,
+        isReported ? new Date(`${s.date}T19:00:00Z`).toISOString() : null,
+        isReported ? s.trainer : null,
+      ]
+    );
+  }
+
 }
 
 if (process.argv[1] === __filename) {

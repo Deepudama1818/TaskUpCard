@@ -110,8 +110,8 @@ export default function TaskModal({ open, onClose, onSaved, initialProjectId = '
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="w-full max-w-xl glass-surface rounded-2xl overflow-hidden my-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4 overflow-y-auto">
+      <div className="w-full max-w-xl glass-modal rounded-3xl overflow-hidden my-8">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
             {editTask ? `Edit ${editTask.task_code}` : 'Create New Task'}

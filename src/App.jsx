@@ -23,8 +23,10 @@ function WorkspaceShell() {
   const { notify } = useToast();
 
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [visitedTabs, setVisitedTabs] = useState(() => new Set(['dashboard']));
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set(['dashboard', 'calendar']));
+  const [desktopNavOpen, setDesktopNavOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const roleDefaultAppliedRef = useRef(null);
 
   const [projects, setProjects] = useState([]);
   const [users, setUsers] = useState([]);
@@ -47,6 +49,22 @@ function WorkspaceShell() {
     setActiveTab(tab);
     setVisitedTabs((visited) => visited.has(tab) ? visited : new Set([...visited, tab]));
   }, []);
+
+  // When a freelancer opens their account, land directly on their Training Calendar
+  useEffect(() => {
+    if (!user) {
+      roleDefaultAppliedRef.current = null;
+      return;
+    }
+    if (roleDefaultAppliedRef.current !== user.id) {
+      roleDefaultAppliedRef.current = user.id;
+      if (user.role === 'freelancer') {
+        navigateToTab('calendar');
+      } else {
+        navigateToTab('dashboard');
+      }
+    }
+  }, [user, navigateToTab]);
 
   useEffect(() => {
     if (!user) return;
@@ -146,12 +164,14 @@ function WorkspaceShell() {
     socket.on('task:created', handleWorkspaceTaskChange);
     socket.on('task:updated', handleWorkspaceTaskChange);
     socket.on('task:deleted', handleWorkspaceTaskChange);
+    socket.on('training:updated', handleWorkspaceTaskChange);
 
     return () => {
       socket.off('notification:new', handleNewNotification);
       socket.off('task:created', handleWorkspaceTaskChange);
       socket.off('task:updated', handleWorkspaceTaskChange);
       socket.off('task:deleted', handleWorkspaceTaskChange);
+      socket.off('training:updated', handleWorkspaceTaskChange);
     };
   }, [user, notify, browserNotificationsEnabled, navigateToTab]);
 
@@ -184,24 +204,36 @@ function WorkspaceShell() {
   };
 
   return (
-    <div className="nx3 min-h-screen flex text-slate-900 dark:text-slate-100">
+    <div className="nx3 min-h-screen flex text-slate-900 dark:text-slate-100 relative overflow-x-hidden">
+      {/* Ambient Liquid Glass Orbs */}
+      <div className="ambient-orb fixed -top-28 left-1/4 w-96 h-96 rounded-full bg-emerald-500/12 blur-3xl pointer-events-none z-0" />
+      <div className="ambient-orb fixed bottom-0 right-1/5 w-[28rem] h-[28rem] rounded-full bg-cyan-500/10 blur-3xl pointer-events-none z-0" style={{ animationDelay: '4s' }} />
+
       <Sidebar
         activeTab={activeTab}
         onSelectTab={navigateToTab}
         unreadCount={unreadCount}
+        desktopOpen={desktopNavOpen}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 glass-chrome border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 glass-chrome border-b px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Open navigation menu"
+              onClick={() => {
+                if (window.matchMedia('(min-width: 1024px)').matches) {
+                  setDesktopNavOpen((open) => !open);
+                } else {
+                  setMobileNavOpen((open) => !open);
+                }
+              }}
+              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Toggle navigation menu"
+              aria-expanded={window.matchMedia('(min-width: 1024px)').matches ? desktopNavOpen : mobileNavOpen}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -271,7 +303,7 @@ function WorkspaceShell() {
               <button
                 type="button"
                 onClick={() => setQuickTaskModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">New Task</span>
@@ -287,8 +319,8 @@ function WorkspaceShell() {
             <DashboardView
               onOpenTask={setOpenTaskId}
               onNavigate={navigateToTab}
-              onNewTask={() => setQuickTaskModalOpen(true)}
               refreshSignal={refreshSignal}
+              onTriggerRefresh={triggerRefresh}
             />
             </div>
           )}
@@ -389,6 +421,7 @@ function WorkspaceShell() {
           taskId={openTaskId}
           users={users}
           onClose={() => setOpenTaskId(null)}
+          onOpenTask={setOpenTaskId}
           onTaskMutated={triggerRefresh}
         />
       )}

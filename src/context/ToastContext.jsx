@@ -62,8 +62,8 @@ export function ToastProvider({ children }) {
 
       {/* Confirmation dialog */}
       {confirmState && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl glass-surface p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4">
+          <div className="w-full max-w-md rounded-3xl glass-modal p-6">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {confirmState.title}
             </h3>

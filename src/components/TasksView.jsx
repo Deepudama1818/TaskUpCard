@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   Search,
   Plus,
@@ -11,6 +11,7 @@ import {
   Trash2,
   Edit3,
   AlertTriangle,
+  GitBranch,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -136,7 +137,7 @@ export default function TasksView({
     e.stopPropagation();
     const ok = await confirm({
       title: `Delete ${task.task_code}?`,
-      message: `This will permanently delete "${task.title}" along with its subtasks, comments, and attachments.`,
+      message: `This will permanently delete "${task.title}" along with its child task cards, comments, and attachments.`,
       confirmLabel: 'Delete Task',
       danger: true,
     });
@@ -158,6 +159,28 @@ export default function TasksView({
     if (!task || task.status === columnKey) return;
     handleStatusChange(task.id, columnKey);
   };
+
+  const { taskById, childrenByParent, orderedListTasks } = useMemo(() => {
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const childMap = new Map();
+    for (const t of tasks) {
+      if (t.parent_task_id) {
+        if (!childMap.has(t.parent_task_id)) childMap.set(t.parent_task_id, []);
+        childMap.get(t.parent_task_id).push(t);
+      }
+    }
+    const ordered = [];
+    for (const t of tasks) {
+      if (!t.parent_task_id || !byId.has(t.parent_task_id)) {
+        ordered.push({ ...t, _isChildBranch: Boolean(t.parent_task_id) });
+        const kids = childMap.get(t.id) || [];
+        for (const k of kids) {
+          ordered.push({ ...k, _isChildBranch: true, _parentCode: t.task_code });
+        }
+      }
+    }
+    return { taskById: byId, childrenByParent: childMap, orderedListTasks: ordered };
+  }, [tasks]);
 
   return (
     <div className="space-y-6">
@@ -205,19 +228,6 @@ export default function TasksView({
             </button>
           </div>
 
-          {isPrivileged && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingTask(null);
-                setModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              New Task
-            </button>
-          )}
         </div>
       </div>
 
@@ -362,22 +372,38 @@ export default function TasksView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {tasks.map((task) => {
+                {orderedListTasks.map((task) => {
                   const statusMeta = getStatusMeta(task.status);
                   const priorityMeta = getPriorityMeta(task.priority);
                   const overdue = isTaskOverdue(task);
+                  const childCount = (childrenByParent.get(task.id) || []).length;
                   return (
                     <tr
                       key={task.id}
                       onClick={() => onOpenTask(task.id)}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                      className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors ${
+                        task._isChildBranch ? 'bg-cyan-500/[0.04]' : ''
+                      }`}
                     >
-                      <td className="px-5 py-3.5 max-w-md">
-                        <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {task.title}
+                      <td className={`${task._isChildBranch ? 'pl-10 pr-5' : 'px-5'} py-3.5 max-w-md`}>
+                        <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100 truncate">
+                          {task._isChildBranch && (
+                            <GitBranch className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
+                          )}
+                          <span className="truncate">{task.title}</span>
+                          {childCount > 0 && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 font-mono text-[10px] shrink-0">
+                              <GitBranch className="w-2.5 h-2.5" /> {childCount}
+                            </span>
+                          )}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                           <span className="font-mono">{task.task_code}</span>
+                          {task._parentCode && (
+                            <span className="font-mono text-[11px] text-cyan-600 dark:text-cyan-400">
+                              ↳ child of {task._parentCode}
+                            </span>
+                          )}
                           {task.tags?.length > 0 && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -527,66 +553,124 @@ export default function TasksView({
                 </div>
 
                 <div className="space-y-3">
-                  {colTasks.map((task) => {
-                    const priorityMeta = getPriorityMeta(task.priority);
-                    const statusMeta = getStatusMeta(task.status);
-                    const overdue = isTaskOverdue(task);
-                    return (
-                      <div
-                        key={task.id}
-                        draggable
-                        onDragStart={() => setDraggingTaskId(task.id)}
-                        onClick={() => onOpenTask(task.id)}
-                        className="bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 rounded-xl p-3.5 cursor-pointer hover:border-blue-500 dark:hover:border-blue-500 transition-colors shadow-sm space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                          <span className="font-mono">{task.task_code}</span>
-                          <span className={`font-semibold ${priorityMeta.textColor}`}>
-                            {priorityMeta.label}
-                          </span>
-                        </div>
+                  {colTasks
+                    .filter((task) => !task.parent_task_id || !colTasks.some((p) => p.id === task.parent_task_id))
+                    .map((task) => {
+                      const priorityMeta = getPriorityMeta(task.priority);
+                      const statusMeta = getStatusMeta(task.status);
+                      const overdue = isTaskOverdue(task);
+                      const parentRef = task.parent_task_id ? taskById.get(task.parent_task_id) : null;
+                      const childCards = childrenByParent.get(task.id) || [];
+                      return (
+                        <div key={task.id} className="space-y-2">
+                          <div
+                            draggable
+                            onDragStart={() => setDraggingTaskId(task.id)}
+                            onClick={() => onOpenTask(task.id)}
+                            className="glass-pill rounded-2xl p-3.5 cursor-pointer hover:border-emerald-500/60 hover:-translate-y-0.5 transition-all space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-mono">{task.task_code}</span>
+                                {parentRef && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 font-mono text-[10px] truncate">
+                                    <GitBranch className="w-2.5 h-2.5" /> {parentRef.task_code}
+                                  </span>
+                                )}
+                              </div>
+                              <span className={`font-semibold shrink-0 ${priorityMeta.textColor}`}>
+                                {priorityMeta.label}
+                              </span>
+                            </div>
 
-                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug">
-                          {task.title}
-                        </div>
+                            <div className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug">
+                              {task.title}
+                            </div>
 
-                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {task.project_name}
-                          {task.status === 'revision_required' && (
-                            <span className={`ml-2 font-medium ${statusMeta.textColor}`}>
-                              · Revision Required
-                            </span>
+                            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                              <span className="truncate">
+                                {task.project_name}
+                                {task.status === 'revision_required' && (
+                                  <span className={`ml-2 font-medium ${statusMeta.textColor}`}>
+                                    · Revision Required
+                                  </span>
+                                )}
+                              </span>
+                              {childCards.length > 0 && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 font-mono text-[10px] shrink-0">
+                                  <GitBranch className="w-2.5 h-2.5" /> {childCards.length} child
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {task.assignees?.length > 0 ? (
+                                  <>
+                                    <Avatar user={task.assignees[0]} size="xs" />
+                                    <span className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                                      {task.assignees[0].name.split(' ')[0]}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-xs text-slate-400">Unassigned</span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2 text-xs text-slate-400 tabular-nums shrink-0">
+                                {task.comment_count > 0 && (
+                                  <span className="inline-flex items-center gap-0.5">
+                                    <MessageSquare className="w-3 h-3" /> {task.comment_count}
+                                  </span>
+                                )}
+                                <span className={overdue ? 'text-rose-600 dark:text-rose-400 font-medium' : ''}>
+                                  {formatDate(task.due_date)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Branched Child Task Cards under Parent Card */}
+                          {childCards.length > 0 && (
+                            <div className="ml-3 pl-2.5 border-l-2 border-cyan-500/45 space-y-2">
+                              {childCards.map((child) => {
+                                const cStatus = getStatusMeta(child.status);
+                                const cPriority = getPriorityMeta(child.priority);
+                                return (
+                                  <div
+                                    key={`branch-${task.id}-${child.id}`}
+                                    draggable
+                                    onDragStart={(e) => {
+                                      e.stopPropagation();
+                                      setDraggingTaskId(child.id);
+                                    }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenTask(child.id);
+                                    }}
+                                    className="glass-surface rounded-xl p-2.5 cursor-pointer hover:border-cyan-500/60 transition-all space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                                      <span className="inline-flex items-center gap-1 text-cyan-600 dark:text-cyan-300 font-bold">
+                                        <GitBranch className="w-3 h-3" /> {child.task_code}
+                                      </span>
+                                      <span className={`font-semibold ${cStatus.textColor}`}>{cStatus.label}</span>
+                                    </div>
+                                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                                      {child.title}
+                                    </div>
+                                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                      <span className={cPriority.textColor}>{cPriority.label}</span>
+                                      <span>{formatDate(child.due_date)}</span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           )}
                         </div>
-
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            {task.assignees?.length > 0 ? (
-                              <>
-                                <Avatar user={task.assignees[0]} size="xs" />
-                                <span className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                                  {task.assignees[0].name.split(' ')[0]}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-xs text-slate-400">Unassigned</span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2 text-xs text-slate-400 tabular-nums shrink-0">
-                            {task.comment_count > 0 && (
-                              <span className="inline-flex items-center gap-0.5">
-                                <MessageSquare className="w-3 h-3" /> {task.comment_count}
-                              </span>
-                            )}
-                            <span className={overdue ? 'text-rose-600 dark:text-rose-400 font-medium' : ''}>
-                              {formatDate(task.due_date)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               </div>
             );

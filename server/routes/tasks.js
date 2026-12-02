@@ -29,7 +29,7 @@ async function fetchFullTaskDetail(taskId) {
   if (tRes.rowCount === 0) return null;
   const task = tRes.rows[0];
 
-  const [assignees, watchers, tags, subtasks, checklists, checklistItems, attachments, comments, timeEntries, activities] =
+  const [assignees, watchers, tags, checklists, checklistItems, attachments, comments, timeEntries, activities, parentTaskRes, childTasksRes] =
     await Promise.all([
       query(
         `SELECT u.id, u.name, u.username, u.email, u.avatar_url, u.specialty, r.name AS role
@@ -51,13 +51,6 @@ async function fetchFullTaskDetail(taskId) {
          FROM task_tags tt
          JOIN tags tg ON tg.id = tt.tag_id
          WHERE tt.task_id = $1 ORDER BY tg.name ASC`,
-        [taskId]
-      ),
-      query(
-        `SELECT s.*, u.name AS assignee_name, u.avatar_url AS assignee_avatar
-         FROM subtasks s
-         LEFT JOIN users u ON u.id = s.assignee_id
-         WHERE s.task_id = $1 ORDER BY s.position ASC, s.created_at ASC`,
         [taskId]
       ),
       query(`SELECT * FROM task_checklists WHERE task_id = $1 ORDER BY position ASC, created_at ASC`, [taskId]),
@@ -109,6 +102,20 @@ async function fetchFullTaskDetail(taskId) {
          WHERE al.task_id = $1 ORDER BY al.created_at DESC LIMIT 60`,
         [taskId]
       ),
+      task.parent_task_id
+        ? query(`SELECT id, task_code, title, status, priority FROM tasks WHERE id = $1`, [task.parent_task_id])
+        : Promise.resolve({ rows: [] }),
+      query(
+        `SELECT t.id, t.task_code, t.title, t.description, t.status, t.priority, t.due_date, t.parent_task_id,
+                COALESCE((
+                  SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'avatar_url', u.avatar_url))
+                  FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id
+                ), '[]'::json) AS assignees
+         FROM tasks t
+         WHERE t.parent_task_id = $1 AND t.is_archived = FALSE
+         ORDER BY t.created_at ASC`,
+        [taskId]
+      ),
     ]);
 
   const itemsByChecklist = {};
@@ -121,10 +128,11 @@ async function fetchFullTaskDetail(taskId) {
     ...task,
     estimated_hours: Number(task.estimated_hours || 0),
     actual_hours: Number(task.actual_hours || 0),
+    parent_task: parentTaskRes.rows[0] || null,
+    child_tasks: childTasksRes.rows,
     assignees: assignees.rows,
     watchers: watchers.rows,
     tags: tags.rows,
-    subtasks: subtasks.rows,
     checklists: checklists.rows.map((cl) => ({
       ...cl,
       items: itemsByChecklist[cl.id] || [],
@@ -236,8 +244,8 @@ router.get('/', async (req, res) => {
         ), '[]'::json) AS tags,
         (SELECT COUNT(*)::int FROM task_comments tc WHERE tc.task_id = t.id) AS comment_count,
         (SELECT COUNT(*)::int FROM task_attachments tat WHERE tat.task_id = t.id) AS attachment_count,
-        (SELECT COUNT(*)::int FROM subtasks st WHERE st.task_id = t.id) AS subtask_count,
-        (SELECT COUNT(*)::int FROM subtasks st WHERE st.task_id = t.id AND st.is_completed = TRUE) AS subtask_completed_count
+        (SELECT COUNT(*)::int FROM tasks child WHERE child.parent_task_id = t.id AND child.is_archived = FALSE) AS child_task_count,
+        (SELECT COUNT(*)::int FROM tasks child WHERE child.parent_task_id = t.id AND child.status = 'completed' AND child.is_archived = FALSE) AS child_task_completed_count
       FROM tasks t
       JOIN projects p ON p.id = t.project_id
       LEFT JOIN users c ON c.id = t.creator_id
@@ -621,12 +629,35 @@ router.post('/:id/duplicate', async (req, res) => {
           tg.id,
         ]);
       }
-      for (const st of source.subtasks) {
-        await client.query(`INSERT INTO subtasks (task_id, title, is_completed, position) VALUES ($1,$2,FALSE,$3)`, [
-          created.id,
-          st.title,
-          st.position,
-        ]);
+      for (const child of source.child_tasks) {
+        const childSeqRes = await client.query("SELECT nextval('task_code_seq') AS seq");
+        const childInsert = await client.query(
+          `INSERT INTO tasks (
+            task_code, project_id, creator_id, title, description, status, priority,
+            assigned_date, due_date, parent_task_id
+          ) VALUES ($1,$2,$3,$4,$5,'todo',$6,CURRENT_DATE,$7,$8)
+          RETURNING id`,
+          [
+            `TUC-${childSeqRes.rows[0].seq}`,
+            source.project_id,
+            req.user.id,
+            child.title,
+            child.description || '',
+            child.priority || 'normal',
+            child.due_date || null,
+            created.id,
+          ]
+        );
+        for (const assignee of child.assignees || []) {
+          await client.query(
+            `INSERT INTO task_assignees (task_id, user_id, assigned_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+            [childInsert.rows[0].id, assignee.id, req.user.id]
+          );
+          await client.query(
+            `INSERT INTO task_watchers (task_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+            [childInsert.rows[0].id, assignee.id]
+          );
+        }
       }
       return created;
     });
@@ -657,57 +688,85 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-// Subtasks
-router.post('/:id/subtasks', async (req, res) => {
+// Subtasks (now also supports creating real Child Task Card branches)
+router.post('/:id/children', async (req, res) => {
   try {
     const allowed = await canAccessTask(req.user, req.params.id);
     if (!allowed) return res.status(403).json({ error: 'Access denied.' });
-    const { title, assignee_id = null, due_date = null } = req.body || {};
-    if (!title || !String(title).trim()) return res.status(400).json({ error: 'Subtask title required.' });
 
-    const ins = await query(
-      `INSERT INTO subtasks (task_id, title, assignee_id, due_date) VALUES ($1,$2,$3,$4) RETURNING *`,
-      [req.params.id, String(title).trim(), assignee_id || null, due_date || null]
-    );
-    const updated = await fetchFullTaskDetail(req.params.id);
-    emitToTask(req.params.id, 'task:updated', updated);
-    res.status(201).json({ subtask: ins.rows[0], task: updated });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to add subtask.' });
-  }
-});
+    const parentRes = await query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
+    if (parentRes.rowCount === 0) return res.status(404).json({ error: 'Parent task not found.' });
+    const parent = parentRes.rows[0];
 
-router.patch('/:id/subtasks/:subtaskId', async (req, res) => {
-  try {
-    const allowed = await canAccessTask(req.user, req.params.id);
-    if (!allowed) return res.status(403).json({ error: 'Access denied.' });
-    const { is_completed, title } = req.body || {};
-    await query(
-      `UPDATE subtasks SET
-        is_completed = COALESCE($1, is_completed),
-        title = COALESCE($2, title),
-        updated_at = NOW()
-       WHERE id = $3 AND task_id = $4`,
-      [is_completed !== undefined ? Boolean(is_completed) : null, title || null, req.params.subtaskId, req.params.id]
-    );
-    const updated = await fetchFullTaskDetail(req.params.id);
-    emitToTask(req.params.id, 'task:updated', updated);
-    res.json({ task: updated });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to update subtask.' });
-  }
-});
+    const {
+      title,
+      description = '',
+      priority = parent.priority || 'normal',
+      due_date = parent.due_date || null,
+      assigneeIds = [],
+    } = req.body || {};
 
-router.delete('/:id/subtasks/:subtaskId', async (req, res) => {
-  try {
-    const allowed = await canAccessTask(req.user, req.params.id);
-    if (!allowed) return res.status(403).json({ error: 'Access denied.' });
-    await query('DELETE FROM subtasks WHERE id = $1 AND task_id = $2', [req.params.subtaskId, req.params.id]);
-    const updated = await fetchFullTaskDetail(req.params.id);
-    emitToTask(req.params.id, 'task:updated', updated);
-    res.json({ task: updated });
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ error: 'Child task title is required.' });
+    }
+
+    const childTask = await withTransaction(async (client) => {
+      const seqRes = await client.query("SELECT nextval('task_code_seq') AS seq");
+      const taskCode = `TUC-${seqRes.rows[0].seq}`;
+
+      const ins = await client.query(
+        `INSERT INTO tasks (
+           task_code, project_id, creator_id, title, description, status, priority,
+           assigned_date, due_date, parent_task_id
+         ) VALUES ($1,$2,$3,$4,$5,'todo',$6,CURRENT_DATE,$7,$8)
+         RETURNING *`,
+        [
+          taskCode,
+          parent.project_id,
+          req.user.id,
+          String(title).trim(),
+          description,
+          priority,
+          due_date || null,
+          parent.id,
+        ]
+      );
+      const child = ins.rows[0];
+
+      const targets = Array.isArray(assigneeIds) && assigneeIds.length > 0 ? assigneeIds : [req.user.id];
+      for (const uid of targets) {
+        await client.query(
+          `INSERT INTO task_assignees (task_id, user_id, assigned_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+          [child.id, uid, req.user.id]
+        );
+        await client.query(
+          `INSERT INTO task_watchers (task_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+          [child.id, uid]
+        );
+      }
+      await client.query(
+        `INSERT INTO task_watchers (task_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+        [child.id, req.user.id]
+      );
+      return child;
+    });
+
+    await logActivity({
+      projectId: parent.project_id,
+      taskId: parent.id,
+      userId: req.user.id,
+      action: 'child_task_created',
+      details: { childCode: childTask.task_code, title: childTask.title },
+    });
+
+    const fullParent = await fetchFullTaskDetail(parent.id);
+    const fullChild = await fetchFullTaskDetail(childTask.id);
+    emitWorkspace('task:created', fullChild);
+    emitToTask(parent.id, 'task:updated', fullParent);
+    res.status(201).json({ childTask: fullChild, task: fullParent });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to delete subtask.' });
+    console.error('[Tasks] Child task create error:', err);
+    res.status(500).json({ error: 'Failed to create child task card.' });
   }
 });
 

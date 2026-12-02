@@ -367,7 +367,7 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
           {users.map((u) => (
             <div
               key={u.id}
-              className="glass-surface rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors"
+              className="glass-surface rounded-3xl p-5 flex flex-col justify-between gap-4 hover:-translate-y-0.5 hover:border-emerald-500/40 transition-all"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
@@ -481,8 +481,8 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
 
       {/* Super Admin: Direct Create User Modal (Super Admin, Project Manager, Freelancer) */}
       {createOpen && isSuperAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg glass-surface rounded-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4">
+          <div className="w-full max-w-lg glass-modal rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <h2 className="font-display text-lg font-semibold">Create Workspace User</h2>
             <form onSubmit={handleCreateUser} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
@@ -605,8 +605,8 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
 
       {/* Invite Modal */}
       {inviteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg glass-surface rounded-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4">
+          <div className="w-full max-w-lg glass-modal rounded-3xl p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold">Invite Contributor</h2>
             {lastInviteUrl ? (
               <div className="space-y-4">
@@ -741,8 +741,8 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
 
       {/* Edit Collaborator Modal */}
       {editUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg glass-surface rounded-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4">
+          <div className="w-full max-w-lg glass-modal rounded-3xl p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold">Edit {editUser.name}</h2>
             <form onSubmit={handleSaveUser} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">

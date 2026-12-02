@@ -113,15 +113,45 @@ router.get('/dashboard', async (req, res) => {
           : Promise.resolve({ rows: [] }),
       ]);
 
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const trainingParams = privileged ? [todayStr] : [todayStr, req.user.id];
+    const [trainingSummaryRes, todaySessionsRes] = await Promise.all([
+      query(
+        `SELECT
+          COUNT(*)::int AS total_sessions,
+          COUNT(*) FILTER (WHERE reported_at IS NOT NULL OR status = 'reported')::int AS reported_sessions,
+          COUNT(*) FILTER (WHERE (planned_at IS NOT NULL OR status = 'planned') AND reported_at IS NULL)::int AS planned_sessions,
+          COUNT(*) FILTER (WHERE session_date < $1::date AND reported_at IS NULL AND is_week_off = FALSE AND status != 'cancelled')::int AS overdue_reports,
+          COALESCE(SUM(CASE WHEN reported_at IS NOT NULL THEN COALESCE(actual_minutes, duration_minutes, 0) ELSE 0 END), 0)::int AS total_ms_minutes
+         FROM training_sessions
+         ${privileged ? '' : 'WHERE trainer_id = $2'}`,
+        trainingParams
+      ),
+      query(
+        `SELECT ts.*, u.name AS trainer_name
+         FROM training_sessions ts
+         JOIN users u ON u.id = ts.trainer_id
+         WHERE ts.session_date = $1::date ${privileged ? '' : 'AND ts.trainer_id = $2'}
+         ORDER BY ts.start_time ASC
+         LIMIT 12`,
+        trainingParams
+      ),
+    ]);
+
     res.json({
       kpis: {
         ...summaryRes.rows[0],
         active_projects: activeProjectsRes.rows[0].count,
         total_freelancers: freelancersRes.rows[0].count,
+        ...trainingSummaryRes.rows[0],
       },
       recentActivity: recentActivityRes.rows,
       recentTasks: recentTasksRes.rows,
       upcomingDeadlines: upcomingRes.rows,
+      todaySessions: todaySessionsRes.rows.map((s) => ({
+        ...s,
+        session_date: s.session_date instanceof Date ? s.session_date.toISOString().slice(0, 10) : String(s.session_date).slice(0, 10),
+      })),
       projectProgress: projectProgressRes.rows.map((p) => ({
         ...p,
         percentage: p.total_tasks > 0 ? Math.round((p.completed_tasks / p.total_tasks) * 100) : 0,
@@ -229,6 +259,21 @@ router.get('/reports', async (req, res) => {
       ),
     ]);
 
+    const trainingMetricsRes = await query(
+      `SELECT u.id, u.name, u.specialty, u.avatar_url,
+              COUNT(ts.id)::int AS total_sessions,
+              COUNT(ts.id) FILTER (WHERE ts.reported_at IS NOT NULL)::int AS reported_sessions,
+              COUNT(ts.id) FILTER (WHERE ts.planned_at IS NOT NULL AND ts.reported_at IS NULL)::int AS planned_sessions,
+              COALESCE(SUM(CASE WHEN ts.reported_at IS NOT NULL THEN COALESCE(ts.actual_minutes, ts.duration_minutes, 0) ELSE 0 END), 0)::int AS ms_minutes
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+       LEFT JOIN training_sessions ts ON ts.trainer_id = u.id
+       WHERE r.name IN ('freelancer', 'super_admin', 'project_manager') ${!privileged ? `AND u.id = '${req.user.id}'` : ''}
+       GROUP BY u.id
+       HAVING COUNT(ts.id) > 0
+       ORDER BY total_sessions DESC, u.name ASC`
+    );
+
     res.json({
       summary: {
         ...totalsRes.rows[0],
@@ -239,6 +284,7 @@ router.get('/reports', async (req, res) => {
         hours_logged: Number(r.hours_logged || 0),
         completion_rate: r.assigned_count > 0 ? Math.round((r.completed_count / r.assigned_count) * 100) : 0,
       })),
+      trainingSummary: trainingMetricsRes.rows,
       projectCompletion: projectCompRes.rows.map((p) => ({
         ...p,
         percentage: p.total_tasks > 0 ? Math.round((p.completed_tasks / p.total_tasks) * 100) : 0,

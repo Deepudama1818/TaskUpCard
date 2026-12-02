@@ -14,7 +14,9 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CalendarClock,
+  CalendarDays,
   CheckCheck,
+  CheckCircle2,
   CircleAlert,
   CircleDashed,
   Clock,
@@ -22,67 +24,65 @@ import {
   ListTodo,
   Play,
   Plus,
+  Sparkles,
   UsersRound,
 } from 'lucide-react';
 import { apiRequest, formatDate, formatDateTime, getPriorityMeta, getStatusMeta, isTaskOverdue } from '../utils/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from './Avatar.jsx';
+import { TiltGlassCard, WorkspaceCore3D } from './Glass3D.jsx';
+import SessionWorkspaceModal from './SessionWorkspaceModal.jsx';
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
-export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refreshSignal }) {
+export default function DashboardView({ onOpenTask, onNavigate, refreshSignal, onTriggerRefresh }) {
   const { user, isPrivileged, theme } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeSession, setActiveSession] = useState(null);
 
-  useEffect(() => {
-    let mounted = true;
+  const loadDashboard = () => {
     setLoading(true);
     apiRequest('/api/analytics/dashboard')
-      .then((res) => {
-        if (mounted) setData(res);
-      })
+      .then((res) => setData(res))
       .catch(() => {})
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-    return () => {
-      mounted = false;
-    };
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadDashboard();
   }, [refreshSignal]);
 
   if (loading && !data) {
     return (
       <div className="nx3 nx3-dashboard space-y-6">
+        <div className="nx3-skeleton h-44 rounded-3xl" />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="nx3-skeleton h-24 rounded-xl" />
+            <div key={i} className="nx3-skeleton h-28 rounded-2xl" />
           ))}
-        </div>
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="nx3-skeleton h-72 rounded-xl" />
-          <div className="nx3-skeleton h-72 rounded-xl" />
         </div>
       </div>
     );
   }
 
   const kpis = data?.kpis || {};
+  const todaySessions = data?.todaySessions || [];
 
   const taskDestination = isPrivileged ? 'all-tasks' : 'my-tasks';
   const kpiCards = [
-    { label: 'Total tasks', value: kpis.total_tasks ?? '—', note: 'Across your workspace', icon: ListTodo, tone: 'mint', target: taskDestination },
+    { label: 'Training sessions', value: kpis.total_sessions ?? 0, note: `${kpis.reported_sessions ?? 0} reported · ${kpis.planned_sessions ?? 0} planned`, icon: CalendarDays, tone: 'mint', target: 'calendar' },
+    { label: 'MS Minutes', value: `${Math.floor((kpis.total_ms_minutes || 0) / 60)}h ${(kpis.total_ms_minutes || 0) % 60}m`, note: 'Verified training time', icon: Clock, tone: 'cyan', target: 'calendar' },
+    { label: 'Pending reports', value: kpis.overdue_reports ?? 0, note: 'Past slots awaiting slot report', icon: CircleAlert, tone: (kpis.overdue_reports || 0) > 0 ? 'red' : 'mint', target: 'calendar' },
+    { label: 'Total tasks', value: kpis.total_tasks ?? '—', note: `${kpis.completed_tasks ?? 0} completed`, icon: ListTodo, tone: 'blue', target: taskDestination },
     { label: 'To do', value: kpis.todo_tasks ?? '—', note: 'Waiting to be picked up', icon: CircleDashed, tone: 'cyan', target: taskDestination },
-    { label: 'In progress', value: kpis.in_progress_tasks ?? '—', note: 'Currently being worked on', icon: Play, tone: 'blue', target: taskDestination },
-    { label: 'Completed', value: kpis.completed_tasks ?? '—', note: 'Finished deliverables', icon: CheckCheck, tone: 'mint', target: taskDestination },
-    { label: 'Overdue', value: kpis.overdue_tasks ?? '—', note: 'Past their due date', icon: CircleAlert, tone: 'red', target: taskDestination },
-    { label: 'Due in 7 days', value: kpis.upcoming_deadlines ?? '—', note: 'Upcoming deadlines', icon: CalendarClock, tone: 'amber', target: 'calendar' },
-    { label: 'Active projects', value: kpis.active_projects ?? '—', note: 'Currently in delivery', icon: FolderKanban, tone: 'violet', target: 'projects' },
-    { label: 'Freelancers', value: kpis.total_freelancers ?? '—', note: 'In your workspace', icon: UsersRound, tone: 'cyan', target: 'freelancers' },
+    { label: 'In progress', value: kpis.in_progress_tasks ?? '—', note: 'Currently active', icon: Play, tone: 'blue', target: taskDestination },
+    { label: 'Overdue tasks', value: kpis.overdue_tasks ?? '—', note: 'Past due date', icon: AlertTriangle, tone: 'red', target: taskDestination },
+    { label: isPrivileged ? 'Freelancers' : 'Active projects', value: isPrivileged ? (kpis.total_freelancers ?? '—') : (kpis.active_projects ?? '—'), note: isPrivileged ? `${kpis.active_projects ?? 0} active projects` : 'Shared delivery boards', icon: isPrivileged ? UsersRound : FolderKanban, tone: 'violet', target: isPrivileged ? 'freelancers' : 'projects' },
   ];
 
-  const chartText = theme === 'dark' ? '#7A8398' : '#64748B';
-  const chartGrid = theme === 'dark' ? '#252836' : '#E2E8F0';
+  const chartText = theme === 'dark' ? '#94a3b8' : '#526177';
+  const chartGrid = theme === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(148,163,184,0.18)';
 
   const statusChartData = {
     labels: ['To Do / Open', 'In Progress', 'Under Review', 'Revision Req.', 'Completed'],
@@ -95,9 +95,9 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
           kpis.revision_tasks || 0,
           kpis.completed_tasks || 0,
         ],
-        backgroundColor: ['#06b6d4', '#60a5fa', '#eab308', '#ef4444', '#22D3A5'],
-        hoverOffset: 4,
-        spacing: 3,
+        backgroundColor: ['#06b6d4', '#60a5fa', '#eab308', '#f43f5e', '#22D3A5'],
+        hoverOffset: 5,
+        spacing: 4,
         borderWidth: 0,
       },
     ],
@@ -111,49 +111,121 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
         label: 'Completion %',
         data: projectProgress.map((p) => p.percentage),
         backgroundColor: '#22D3A5',
-        borderRadius: 5,
-        barThickness: 24,
+        borderRadius: 8,
+        barThickness: 26,
       },
     ],
   };
 
   return (
-    <div className="nx3 nx3-dashboard space-y-7">
-      {/* Header row */}
-      <div className="nx3-dashboard-header flex flex-wrap items-end justify-between gap-5">
-        <div>
-          <div className="nx3-kicker"><Activity size={14} /> WORKSPACE / OPERATIONS</div>
-          <h1 className="nx3-page-title">
-            Welcome back, <span>{user?.name?.split(' ')[0] || 'there'}</span>
-          </h1>
-          <p className="nx3-page-subtitle">
-            {isPrivileged
-              ? 'A live read on delivery, team workload, and what needs attention.'
-              : 'Your assigned work, approaching deadlines, and recent updates.'}
-          </p>
+    <div className="nx3 nx3-dashboard space-y-6">
+      {/* Workspace overview */}
+      <TiltGlassCard className="rounded-3xl p-5 sm:p-7" maxTilt={2.5}>
+        <div className="grid lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-8 space-y-4">
+            <div className="nx3-kicker">
+              <Activity size={14} /> WORKSPACE / LIVE GLASS COMMAND
+            </div>
+            <h1 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
+              Welcome back, <span className="text-emerald-500">{user?.name?.split(' ')[0] || 'there'}</span>
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+              {isPrivileged
+                ? 'Monitor team tasks, upload Excel planners and timetables, track slot completion, and generate Weekly Team Reports in real time.'
+                : 'Your training timetable, Plan of Execution, and assigned tasks are synced here. Click any calendar slot to submit its report.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => onNavigate('calendar')}
+                className="nx3-button nx3-button-primary"
+              >
+                <CalendarDays size={16} /> Open Training Calendar
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate(taskDestination)}
+                className="nx3-button nx3-button-secondary"
+              >
+                <ListTodo size={15} /> {isPrivileged ? 'All Tasks' : 'My Tasks'}
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-4 flex items-center justify-center">
+            <WorkspaceCore3D size={190} />
+          </div>
         </div>
-        <div className="flex items-center gap-2.5">
+      </TiltGlassCard>
+
+      {/* Today's Training Sessions Strip */}
+      <section className="glass-surface rounded-3xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-sm font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-emerald-500" />
+              Today&apos;s Training Sessions ({todaySessions.length})
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Click any scheduled slot to view the Plan of Execution and report the session directly.
+            </p>
+          </div>
           <button
             type="button"
-            onClick={() => onNavigate('my-tasks')}
-            className="nx3-button nx3-button-secondary"
+            onClick={() => onNavigate('calendar')}
+            className="nx3-inline-link"
           >
-            <ListTodo size={15} /> My tasks
+            Full Week Timetable <ArrowUpRight size={14} />
           </button>
-          {isPrivileged && (
-            <button
-              type="button"
-              onClick={onNewTask}
-              className="nx3-button nx3-button-primary"
-            >
-              <Plus size={16} /> Create task
-            </button>
-          )}
         </div>
-      </div>
 
-      {/* 8 KPI Widgets */}
-      <section className="nx3-stat-grid grid grid-cols-2 sm:grid-cols-4 gap-3.5" aria-label="Task metrics">
+        {todaySessions.length === 0 ? (
+          <div className="p-5 rounded-2xl border border-dashed border-slate-300/60 dark:border-white/10 text-center text-xs text-slate-500 dark:text-slate-400">
+            No training blocks scheduled for today. Open the Calendar to browse the week or submit a report from a scheduled slot.
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {todaySessions.map((s) => {
+              const isReported = Boolean(s.reported_at || s.status === 'reported');
+              const isPlanned = Boolean(s.planned_at || s.plan_topics);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveSession(s)}
+                  className={`rounded-2xl p-4 text-left border backdrop-blur-md transition-all hover:-translate-y-0.5 space-y-2.5 ${
+                    isReported
+                      ? 'bg-emerald-500/12 border-emerald-400/40'
+                      : isPlanned
+                      ? 'bg-teal-500/12 border-teal-400/40'
+                      : 'bg-indigo-500/10 border-indigo-400/30'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-300">
+                      Slot {s.slot_section} · #{s.class_id || '—'}
+                    </span>
+                    <span className="flex items-center gap-1 font-mono text-[10px]">
+                      <span className={`px-1.5 py-0.5 rounded ${isPlanned ? 'bg-teal-500/30 font-bold' : 'bg-slate-500/20 opacity-60'}`}>P</span>
+                      <span className={`px-1.5 py-0.5 rounded ${isReported ? 'bg-emerald-500/35 font-bold' : 'bg-slate-500/20 opacity-60'}`}>R</span>
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {s.time_label} · {s.period}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {isPrivileged ? `${s.trainer_name} · ` : ''}
+                    {s.topics_covered || s.plan_topics || 'Tap to Plan or Report Day'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Workspace metrics */}
+      <section className="grid grid-cols-2 sm:grid-cols-4 gap-3.5" aria-label="Workspace metrics">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -162,7 +234,6 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
               type="button"
               onClick={() => onNavigate(card.target)}
               className={`nx3-stat-card tone-${card.tone}`}
-              aria-label={`${card.label}: ${card.value}. Open related view.`}
             >
               <span className="nx3-stat-top">
                 <span className="nx3-stat-label">{card.label}</span>
@@ -170,7 +241,8 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
               </span>
               <span className="nx3-stat-value">{card.value}</span>
               <span className="nx3-stat-bottom">
-                <span>{card.note}</span><ArrowUpRight size={14} />
+                <span className="truncate">{card.note}</span>
+                <ArrowUpRight size={14} />
               </span>
             </button>
           );
@@ -179,7 +251,7 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
 
       {/* Analytics Charts */}
       <section className="grid lg:grid-cols-12 gap-4">
-        <div className="nx3-panel lg:col-span-5 glass-surface rounded-2xl p-5">
+        <div className="nx3-panel lg:col-span-5 glass-surface rounded-3xl p-5">
           <div className="nx3-panel-heading">
             <div>
               <h2>Task status</h2>
@@ -194,13 +266,13 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
                 options={{
                   responsive: true,
                   maintainAspectRatio: false,
-                  cutout: '66%',
+                  cutout: '68%',
                   plugins: {
                     legend: {
                       position: 'right',
                       labels: { color: chartText, boxWidth: 8, boxHeight: 8, padding: 14, usePointStyle: true, font: { family: 'Nunito', size: 11, weight: 700 } },
                     },
-                    tooltip: { backgroundColor: theme === 'dark' ? '#1E2230' : '#0F172A', padding: 10, titleFont: { family: 'Nunito' }, bodyFont: { family: 'JetBrains Mono' } },
+                    tooltip: { backgroundColor: theme === 'dark' ? '#0f172a' : '#0f172a', padding: 10 },
                   },
                 }}
               />
@@ -210,7 +282,7 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
           </div>
         </div>
 
-        <div className="nx3-panel lg:col-span-7 glass-surface rounded-2xl p-5">
+        <div className="nx3-panel lg:col-span-7 glass-surface rounded-3xl p-5">
           <div className="nx3-panel-heading">
             <div>
               <h2>Project progress</h2>
@@ -235,12 +307,12 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
                     y: { beginAtZero: true, max: 100, grid: { color: chartGrid }, border: { display: false }, ticks: { color: chartText, callback: (v) => `${v}%`, font: { family: 'JetBrains Mono', size: 10 } } },
                     x: { grid: { display: false }, border: { display: false }, ticks: { color: chartText, font: { family: 'JetBrains Mono', size: 10 } } },
                   },
-                  plugins: { legend: { display: false }, tooltip: { backgroundColor: theme === 'dark' ? '#1E2230' : '#0F172A', padding: 10, titleFont: { family: 'Nunito' }, bodyFont: { family: 'JetBrains Mono' } } },
+                  plugins: { legend: { display: false } },
                 }}
               />
             ) : (
               <div className="h-full flex items-center justify-center text-sm text-slate-400">
-                {data ? 'No project data available.' : 'Project analytics are unavailable.'}
+                No project data available.
               </div>
             )}
           </div>
@@ -249,19 +321,18 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
 
       {/* Recently Assigned & Upcoming Deadlines */}
       <section className="grid lg:grid-cols-2 gap-6">
-        {/* Recently Assigned */}
-        <div className="glass-surface rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold">Recently Assigned Tasks</h2>
+        <div className="glass-surface rounded-3xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200/50 dark:border-white/10 flex items-center justify-between">
+            <h2 className="font-display text-base font-bold">Recently Assigned Tasks</h2>
             <button
               type="button"
-              onClick={() => onNavigate(isPrivileged ? 'all-tasks' : 'my-tasks')}
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              onClick={() => onNavigate(taskDestination)}
+              className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
             >
               Open board
             </button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-slate-200/40 dark:divide-white/5">
             {(data?.recentTasks || []).length === 0 ? (
               <p className="p-5 text-sm text-slate-400">No tasks assigned yet.</p>
             ) : (
@@ -273,22 +344,22 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
                     key={task.id}
                     type="button"
                     onClick={() => onOpenTask(task.id)}
-                    className="w-full px-5 py-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors flex items-center justify-between gap-4"
+                    className="w-full px-5 py-3.5 text-left hover:bg-white/40 dark:hover:bg-white/5 transition-colors flex items-center justify-between gap-4"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {task.title}
                       </div>
                       <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                         <span className="font-mono">{task.task_code}</span>
-                        <span aria-hidden="true">·</span>
+                        <span>·</span>
                         <span className="truncate">{task.project_name}</span>
-                        <span aria-hidden="true">·</span>
+                        <span>·</span>
                         <span className={priorityMeta.textColor}>{priorityMeta.label}</span>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className={`text-xs font-medium ${statusMeta.textColor}`}>
+                      <div className={`text-xs font-semibold ${statusMeta.textColor}`}>
                         {statusMeta.label}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-400 tabular-nums">
@@ -302,21 +373,20 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
           </div>
         </div>
 
-        {/* Upcoming Deadlines */}
-        <div className="glass-surface rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold">Upcoming Deadlines</h2>
+        <div className="glass-surface rounded-3xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200/50 dark:border-white/10 flex items-center justify-between">
+            <h2 className="font-display text-base font-bold">Upcoming Deadlines</h2>
             <button
               type="button"
               onClick={() => onNavigate('calendar')}
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
             >
-              View calendar
+              Calendar
             </button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-slate-200/40 dark:divide-white/5">
             {(data?.upcomingDeadlines || []).length === 0 ? (
-              <p className="p-5 text-sm text-slate-400">No upcoming deadlines.</p>
+              <p className="p-5 text-sm text-slate-400">No upcoming deadlines scheduled.</p>
             ) : (
               data.upcomingDeadlines.map((task) => {
                 const overdue = isTaskOverdue(task);
@@ -325,30 +395,18 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
                     key={task.id}
                     type="button"
                     onClick={() => onOpenTask(task.id)}
-                    className="w-full px-5 py-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors flex items-center justify-between gap-4"
+                    className="w-full px-5 py-3.5 text-left hover:bg-white/40 dark:hover:bg-white/5 transition-colors flex items-center justify-between gap-4"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {task.title}
                       </div>
-                      <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-mono">{task.task_code}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{task.project_name}</span>
+                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
+                        {task.task_code} · {task.project_name}
                       </div>
                     </div>
-                    <div className="shrink-0 flex items-center gap-1.5 text-xs font-medium tabular-nums">
-                      {overdue ? (
-                        <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400">
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                          Overdue · {formatDate(task.due_date)}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          {formatDate(task.due_date)}
-                        </span>
-                      )}
+                    <div className={`text-xs font-mono font-bold shrink-0 ${overdue ? 'text-rose-500' : 'text-slate-500'}`}>
+                      {formatDate(task.due_date)}
                     </div>
                   </button>
                 );
@@ -361,34 +419,34 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
       {/* Freelancer Workload (Admin / PM) + Recent Activity */}
       <section className="grid lg:grid-cols-12 gap-6">
         {isPrivileged && (
-          <div className="lg:col-span-6 glass-surface rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between">
-              <h2 className="font-display text-base font-semibold">Freelancer Workload</h2>
+          <div className="lg:col-span-6 glass-surface rounded-3xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200/50 dark:border-white/10 flex items-center justify-between">
+              <h2 className="font-display text-base font-bold">Freelancer Workload</h2>
               <button
                 type="button"
                 onClick={() => onNavigate('freelancers')}
-                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
               >
                 Directory
               </button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 dark:text-slate-400">
+                <thead className="bg-slate-100/50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="text-left font-medium px-5 py-2.5">Contributor</th>
-                    <th className="text-right font-medium px-4 py-2.5">Active</th>
-                    <th className="text-right font-medium px-5 py-2.5">Completed</th>
+                    <th className="text-left font-bold px-5 py-2.5">Contributor</th>
+                    <th className="text-right font-bold px-4 py-2.5">Active</th>
+                    <th className="text-right font-bold px-5 py-2.5">Completed</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-200/40 dark:divide-white/5">
                   {(data?.freelancerWorkload || []).map((f) => (
-                    <tr key={f.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <tr key={f.id} className="hover:bg-white/40 dark:hover:bg-white/5">
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-2.5">
                           <Avatar user={f} size="sm" />
                           <div className="min-w-0">
-                            <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                               {f.name}
                             </div>
                             <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -397,10 +455,10 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-blue-600 dark:text-blue-400 font-medium">
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-blue-600 dark:text-blue-400 font-bold">
                         {f.active_count}
                       </td>
-                      <td className="px-5 py-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-medium">
+                      <td className="px-5 py-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-bold">
                         {f.completed_count}
                       </td>
                     </tr>
@@ -411,19 +469,26 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
           </div>
         )}
 
-        <div className={`${isPrivileged ? 'lg:col-span-6' : 'lg:col-span-12'} glass-surface rounded-2xl overflow-hidden`}>
-          <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70">
-            <h2 className="font-display text-base font-semibold">Recent Activity</h2>
+        <div className={`${isPrivileged ? 'lg:col-span-6' : 'lg:col-span-12'} glass-surface rounded-3xl overflow-hidden`}>
+          <div className="px-5 py-4 border-b border-slate-200/50 dark:border-white/10 flex items-center justify-between">
+            <h2 className="font-display text-base font-bold">Recent Activity &amp; Deadlines</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('calendar')}
+              className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              View calendar
+            </button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-slate-200/40 dark:divide-white/5">
             {(data?.recentActivity || []).length === 0 ? (
               <p className="p-5 text-sm text-slate-400">No recent activity logged.</p>
             ) : (
-              data.recentActivity.map((act) => (
+              data.recentActivity.slice(0, 6).map((act) => (
                 <div key={act.id} className="px-5 py-3 flex items-start gap-3">
                   <Avatar user={{ name: act.actor_name, avatar_url: act.actor_avatar }} size="xs" className="mt-0.5" />
                   <div className="min-w-0 flex-1 text-sm">
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {act.actor_name || 'System'}
                     </span>{' '}
                     <span className="text-slate-600 dark:text-slate-400">
@@ -451,6 +516,19 @@ export default function DashboardView({ onOpenTask, onNavigate, onNewTask, refre
           </div>
         </div>
       </section>
+
+      <SessionWorkspaceModal
+        session={activeSession}
+        onClose={() => setActiveSession(null)}
+        onSaved={() => {
+          loadDashboard();
+          onTriggerRefresh?.();
+        }}
+        onOpenDay={() => {
+          setActiveSession(null);
+          onNavigate('calendar');
+        }}
+      />
     </div>
   );
 }

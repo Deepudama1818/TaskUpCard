@@ -399,7 +399,7 @@ export default function ProjectsView({ users = [], onOpenTask, refreshSignal, on
             <div
               key={proj.id}
               onClick={() => setSelectedProjectId(proj.id)}
-              className="glass-surface rounded-2xl p-5 hover:border-emerald-500/60 transition-colors cursor-pointer flex flex-col justify-between gap-4"
+              className="glass-surface rounded-3xl p-5 hover:border-emerald-500/60 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -466,8 +466,8 @@ export default function ProjectsView({ users = [], onOpenTask, refreshSignal, on
 
       {/* Create / Edit Project Modal */}
       {projectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg glass-surface rounded-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4">
+          <div className="w-full max-w-lg glass-modal rounded-3xl p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold">
               {editingProject ? `Edit ${editingProject.code}` : 'Create New Project'}
             </h2>

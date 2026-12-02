@@ -55,6 +55,7 @@ export default function ReportsView({ projects = [], users = [], refreshSignal }
   const trends = report?.monthlyTrends || [];
   const projectCompletion = report?.projectCompletion || [];
   const freelancerProductivity = report?.freelancerProductivity || [];
+  const trainingSummary = report?.trainingSummary || [];
 
   const trendChartData = {
     labels: trends.map((m) => m.month_label),
@@ -245,39 +246,80 @@ export default function ReportsView({ projects = [], users = [], refreshSignal }
       </div>
 
       {/* Freelancer Productivity Table */}
-      <div className="glass-surface rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70">
-          <h2 className="font-display text-base font-semibold">Freelancer Productivity</h2>
+      <div className="glass-surface rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200/50 dark:border-white/10">
+          <h2 className="font-display text-base font-bold">Freelancer Task Productivity</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50/70 dark:bg-slate-800/40 text-xs text-slate-500">
+            <thead className="bg-slate-100/50 dark:bg-slate-900/50 text-xs text-slate-500">
               <tr>
-                <th className="text-left font-medium px-5 py-3">Freelancer</th>
-                <th className="text-right font-medium px-4 py-3">Assigned</th>
-                <th className="text-right font-medium px-4 py-3">Completed</th>
-                <th className="text-right font-medium px-4 py-3">Overdue</th>
-                <th className="text-right font-medium px-4 py-3">Hours Logged</th>
-                <th className="text-right font-medium px-5 py-3">Completion Rate</th>
+                <th className="text-left font-bold px-5 py-3">Freelancer</th>
+                <th className="text-right font-bold px-4 py-3">Assigned</th>
+                <th className="text-right font-bold px-4 py-3">Completed</th>
+                <th className="text-right font-bold px-4 py-3">Overdue</th>
+                <th className="text-right font-bold px-4 py-3">Hours Logged</th>
+                <th className="text-right font-bold px-5 py-3">Completion Rate</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200/40 dark:divide-white/5">
               {freelancerProductivity.map((f) => (
-                <tr key={f.id}>
+                <tr key={f.id} className="hover:bg-white/30 dark:hover:bg-white/5">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2.5">
                       <Avatar user={f} size="xs" />
                       <div>
-                        <div className="font-medium text-slate-900 dark:text-white">{f.name}</div>
+                        <div className="font-semibold text-slate-900 dark:text-white">{f.name}</div>
                         <div className="text-xs text-slate-400">{f.specialty || 'Freelancer'}</div>
                       </div>
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums">{f.assigned_count}</td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-600">{f.completed_count}</td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums text-rose-600">{f.overdue_count}</td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-500 font-bold">{f.completed_count}</td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-rose-500 font-bold">{f.overdue_count}</td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums">{f.hours_logged}h</td>
-                  <td className="px-5 py-3 text-right font-mono tabular-nums font-semibold">{f.completion_rate}%</td>
+                  <td className="px-5 py-3 text-right font-mono tabular-nums font-bold">{f.completion_rate}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Training Sessions Summary */}
+      <div className="glass-surface rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200/50 dark:border-white/10">
+          <h2 className="font-display text-base font-bold">Training Sessions &amp; Slot Reporting</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-100/50 dark:bg-slate-900/50 text-xs text-slate-500">
+              <tr>
+                <th className="text-left font-bold px-5 py-3">Trainer / Freelancer</th>
+                <th className="text-right font-bold px-4 py-3">Total Slots</th>
+                <th className="text-right font-bold px-4 py-3">Reported (R)</th>
+                <th className="text-right font-bold px-4 py-3">Planned (P)</th>
+                <th className="text-right font-bold px-5 py-3">MS Minutes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/40 dark:divide-white/5">
+              {trainingSummary.map((t) => (
+                <tr key={t.id} className="hover:bg-white/30 dark:hover:bg-white/5">
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar user={t} size="xs" />
+                      <div>
+                        <div className="font-semibold text-slate-900 dark:text-white">{t.name}</div>
+                        <div className="text-xs text-slate-400">{t.specialty || 'Trainer'}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums">{t.total_sessions}</td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-500 font-bold">{t.reported_sessions}</td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-teal-500 font-bold">{t.planned_sessions}</td>
+                  <td className="px-5 py-3 text-right font-mono tabular-nums">
+                    {Math.floor((t.ms_minutes || 0) / 60)}h {(t.ms_minutes || 0) % 60}m
+                  </td>
                 </tr>
               ))}
             </tbody>

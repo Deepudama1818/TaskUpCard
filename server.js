@@ -22,6 +22,7 @@ import calendarRoutes from './server/routes/calendar.js';
 import notificationRoutes from './server/routes/notifications.js';
 import analyticsRoutes from './server/routes/analytics.js';
 import settingsRoutes from './server/routes/settings.js';
+import trainingRoutes from './server/routes/training.js';
 
 dotenv.config();
 
@@ -87,6 +88,7 @@ async function startServer() {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/settings', settingsRoutes);
+  app.use('/api/training', trainingRoutes);
 
   // Global API error handler (handles Multer errors cleanly)
   app.use('/api', (err, _req, res, _next) => {
