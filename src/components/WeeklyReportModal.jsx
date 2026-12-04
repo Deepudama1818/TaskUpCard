@@ -405,7 +405,8 @@ function TrainerReportDocument({ report, setReport, editing }) {
           <thead>
             <tr className="bg-[#1e3a5f] text-white">
               <th className="p-2 border border-slate-300">Date</th>
-              <th className="p-2 border border-slate-300">Class</th>
+              <th className="p-2 border border-slate-300">Class ID</th>
+              <th className="p-2 border border-slate-300">Slot</th>
               <th className="p-2 border border-slate-300">Topic covered</th>
               <th className="p-2 border border-slate-300 text-center">Planned hrs</th>
               <th className="p-2 border border-slate-300 text-center">Delivered hrs</th>
@@ -415,7 +416,7 @@ function TrainerReportDocument({ report, setReport, editing }) {
           <tbody>
             {report.hoursRows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="p-4 text-center text-slate-400 border border-slate-300">
+                <td colSpan={7} className="p-4 text-center text-slate-400 border border-slate-300">
                   No sessions scheduled in this reporting period.
                 </td>
               </tr>
@@ -423,17 +424,8 @@ function TrainerReportDocument({ report, setReport, editing }) {
               report.hoursRows.map((row, idx) => (
                 <tr key={row.id || idx}>
                   <td className="p-2 border border-slate-300 whitespace-nowrap">{row.date}</td>
-                  <td className="p-2 border border-slate-300 font-mono text-[11px]">
-                    <EditableCell
-                      editing={editing}
-                      value={row.classDisplay}
-                      onChange={(v) => {
-                        const next = [...report.hoursRows];
-                        next[idx] = { ...next[idx], classDisplay: v };
-                        setReport((p) => ({ ...p, hoursRows: next }));
-                      }}
-                    />
-                  </td>
+                  <td className="p-2 border border-slate-300 font-mono text-[11px]">{row.classId}</td>
+                  <td className="p-2 border border-slate-300 font-mono text-[11px]">{row.slotSection || 'N/A'}</td>
                   <td className="p-2 border border-slate-300">
                     <EditableCell
                       editing={editing}
@@ -464,7 +456,7 @@ function TrainerReportDocument({ report, setReport, editing }) {
               ))
             )}
             <tr className="total-row bg-slate-100 font-bold">
-              <td colSpan={3} className="p-2 border border-slate-300">Total</td>
+              <td colSpan={4} className="p-2 border border-slate-300">Total</td>
               <td className="p-2 border border-slate-300 text-center font-mono">{report.atAGlance.plannedHrs}</td>
               <td className="p-2 border border-slate-300 text-center font-mono">{report.atAGlance.deliveredHrs}</td>
               <td className="p-2 border border-slate-300" />
@@ -482,7 +474,8 @@ function TrainerReportDocument({ report, setReport, editing }) {
         <table className="w-full border-collapse border border-slate-300 text-xs">
           <thead>
             <tr className="bg-[#1e3a5f] text-white">
-              <th className="p-2 border border-slate-300">Class</th>
+              <th className="p-2 border border-slate-300">Class ID</th>
+              <th className="p-2 border border-slate-300">Slot(s)</th>
               <th className="p-2 border border-slate-300 text-center">Enrolled</th>
               <th className="p-2 border border-slate-300 text-center">Avg attendance %</th>
               <th className="p-2 border border-slate-300 text-center">Learners below 75%</th>
@@ -492,8 +485,9 @@ function TrainerReportDocument({ report, setReport, editing }) {
           </thead>
           <tbody>
             {report.classRows.map((c, idx) => (
-              <tr key={c.classCode || idx}>
-                <td className="p-2 border border-slate-300 font-mono">{c.classCode}</td>
+              <tr key={c.classId || idx}>
+                <td className="p-2 border border-slate-300 font-mono">{c.classId}</td>
+                <td className="p-2 border border-slate-300 font-mono">{c.slots}</td>
                 <td className="p-2 border border-slate-300 text-center">{c.enrolled}</td>
                 <td className="p-2 border border-slate-300 text-center">{c.avgAttendancePct}</td>
                 <td className="p-2 border border-slate-300 text-center">{c.learnersBelow75}</td>
@@ -512,7 +506,7 @@ function TrainerReportDocument({ report, setReport, editing }) {
               </tr>
             ))}
             <tr className="total-row bg-slate-100 font-bold">
-              <td className="p-2 border border-slate-300">Overall</td>
+              <td colSpan={2} className="p-2 border border-slate-300">Overall</td>
               <td className="p-2 border border-slate-300 text-center">{report.overallStudents.enrolled}</td>
               <td className="p-2 border border-slate-300 text-center">{report.overallStudents.avgAttendancePct}</td>
               <td className="p-2 border border-slate-300 text-center">{report.overallStudents.learnersBelow75}</td>
@@ -535,7 +529,13 @@ function TrainerReportDocument({ report, setReport, editing }) {
                   ...p,
                   learnersNeedingAttention: [
                     ...p.learnersNeedingAttention,
-                    { rollNo: '', classCode: report.classRows[0]?.classCode || '', concern: '0% attendance', actionTaken: '' },
+                    {
+                      rollNo: '',
+                      classId: report.classRows[0]?.classId || 'N/A',
+                      slotSection: report.classRows[0]?.slots?.split(' + ')[0] || 'N/A',
+                      concern: '0% attendance',
+                      actionTaken: '',
+                    },
                   ],
                 }))
               }
@@ -552,7 +552,8 @@ function TrainerReportDocument({ report, setReport, editing }) {
           <thead>
             <tr className="bg-[#1e3a5f] text-white">
               <th className="p-2 border border-slate-300">Roll no.</th>
-              <th className="p-2 border border-slate-300">Class</th>
+              <th className="p-2 border border-slate-300">Class ID</th>
+              <th className="p-2 border border-slate-300">Slot</th>
               <th className="p-2 border border-slate-300">Concern (Attendance / Score / Engagement)</th>
               <th className="p-2 border border-slate-300">Action taken or planned</th>
               {editing && <th className="p-2 border border-slate-300 w-10" />}
@@ -561,7 +562,7 @@ function TrainerReportDocument({ report, setReport, editing }) {
           <tbody>
             {report.learnersNeedingAttention.length === 0 ? (
               <tr>
-                <td colSpan={editing ? 5 : 4} className="p-3 text-center text-slate-400 border border-slate-300">
+                <td colSpan={editing ? 6 : 5} className="p-3 text-center text-slate-400 border border-slate-300">
                   No learners flagged this week.
                 </td>
               </tr>
@@ -579,17 +580,8 @@ function TrainerReportDocument({ report, setReport, editing }) {
                       }}
                     />
                   </td>
-                  <td className="p-2 border border-slate-300 font-mono">
-                    <EditableCell
-                      editing={editing}
-                      value={l.classCode}
-                      onChange={(v) => {
-                        const next = [...report.learnersNeedingAttention];
-                        next[idx] = { ...next[idx], classCode: v };
-                        setReport((p) => ({ ...p, learnersNeedingAttention: next }));
-                      }}
-                    />
-                  </td>
+                  <td className="p-2 border border-slate-300 font-mono">{l.classId}</td>
+                  <td className="p-2 border border-slate-300 font-mono">{l.slotSection}</td>
                   <td className="p-2 border border-slate-300">
                     <EditableCell
                       editing={editing}
@@ -639,20 +631,22 @@ function TrainerReportDocument({ report, setReport, editing }) {
       <div>
         <h2 className="text-base font-extrabold text-[#1e3a5f]">4. Next week</h2>
         <p className="note text-[11px] italic text-slate-500 mb-2">
-          Topics and hours you plan for each class.
+          Each class's plan is entered in its Session 3 slot and applies for the whole week.
         </p>
         <table className="w-full border-collapse border border-slate-300 text-xs">
           <thead>
             <tr className="bg-[#1e3a5f] text-white">
-              <th className="p-2 border border-slate-300 w-44">Class</th>
+              <th className="p-2 border border-slate-300 w-36">Class ID</th>
+              <th className="p-2 border border-slate-300 w-28">Session 3 slot</th>
               <th className="p-2 border border-slate-300">Topics to cover</th>
               <th className="p-2 border border-slate-300 text-center w-28">Planned hrs</th>
             </tr>
           </thead>
           <tbody>
             {report.nextWeekRows.map((nw, idx) => (
-              <tr key={nw.classCode || idx}>
-                <td className="p-2 border border-slate-300 font-mono">{nw.classCode}</td>
+              <tr key={nw.classId || idx}>
+                <td className="p-2 border border-slate-300 font-mono">{nw.classId}</td>
+                <td className="p-2 border border-slate-300 font-mono">{nw.slotSection}</td>
                 <td className="p-2 border border-slate-300">
                   <EditableCell
                     editing={editing}
@@ -669,7 +663,7 @@ function TrainerReportDocument({ report, setReport, editing }) {
               </tr>
             ))}
             <tr className="total-row bg-slate-100 font-bold">
-              <td className="p-2 border border-slate-300">Total</td>
+              <td colSpan={2} className="p-2 border border-slate-300">Total</td>
               <td className="p-2 border border-slate-300" />
               <td className="p-2 border border-slate-300 text-center font-mono">{report.nextWeekTotalHrs}</td>
             </tr>
@@ -798,7 +792,7 @@ function TeamReportDocument({ report, setReport, editing }) {
             <tr className="bg-[#1e3a5f] text-white">
               <th className="p-2 border border-slate-300">Trainer</th>
               <th className="p-2 border border-slate-300">Class ID</th>
-              <th className="p-2 border border-slate-300">Slots (batches)</th>
+              <th className="p-2 border border-slate-300">Slot</th>
               <th className="p-2 border border-slate-300 text-center">Sessions</th>
               <th className="p-2 border border-slate-300 text-center">Hours</th>
             </tr>
@@ -808,7 +802,7 @@ function TeamReportDocument({ report, setReport, editing }) {
               <tr key={idx}>
                 <td className="p-2 border border-slate-300 font-semibold">{a.trainer}</td>
                 <td className="p-2 border border-slate-300 font-mono">{a.classId}</td>
-                <td className="p-2 border border-slate-300 font-mono text-[#1e3a5f]">{a.slots}</td>
+                <td className="p-2 border border-slate-300 font-mono text-[#1e3a5f]">{a.slot}</td>
                 <td className="p-2 border border-slate-300 text-center font-mono">{a.sessions}</td>
                 <td className="p-2 border border-slate-300 text-center font-mono">{a.hours}</td>
               </tr>
@@ -853,7 +847,7 @@ function TeamReportDocument({ report, setReport, editing }) {
               <thead>
                 <tr className="bg-[#1e3a5f] text-white">
                   <th className="p-2 border border-slate-300">Class ID</th>
-                  <th className="p-2 border border-slate-300">Slots (batches)</th>
+                  <th className="p-2 border border-slate-300">Slot</th>
                   <th className="p-2 border border-slate-300">Covered this week</th>
                   <th className="p-2 border border-slate-300">Not covered</th>
                   <th className="p-2 border border-slate-300 text-center">Delivered hrs</th>
@@ -863,7 +857,7 @@ function TeamReportDocument({ report, setReport, editing }) {
                 {tb.rows.map((r, rIdx) => (
                   <tr key={r.classId + rIdx}>
                     <td className="p-2 border border-slate-300 font-mono">{r.classId}</td>
-                    <td className="p-2 border border-slate-300 font-mono">{r.slots}</td>
+                    <td className="p-2 border border-slate-300 font-mono">{r.slot}</td>
                     <td className="p-2 border border-slate-300">
                       <EditableCell
                         editing={editing}
@@ -987,7 +981,8 @@ function TeamReportDocument({ report, setReport, editing }) {
             <thead>
               <tr className="bg-[#1e3a5f] text-white">
                 <th className="p-2 border border-slate-300">Trainer</th>
-                <th className="p-2 border border-slate-300">Class</th>
+                <th className="p-2 border border-slate-300">Class ID</th>
+                <th className="p-2 border border-slate-300">Slot</th>
                 <th className="p-2 border border-slate-300">Roll no.</th>
                 <th className="p-2 border border-slate-300">Concern</th>
               </tr>
@@ -995,7 +990,7 @@ function TeamReportDocument({ report, setReport, editing }) {
             <tbody>
               {report.learnersToFollowUp.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="p-3 text-center text-slate-400 border border-slate-300">
+                  <td colSpan={5} className="p-3 text-center text-slate-400 border border-slate-300">
                     No learners flagged for follow-up.
                   </td>
                 </tr>
@@ -1004,6 +999,7 @@ function TeamReportDocument({ report, setReport, editing }) {
                   <tr key={idx}>
                     <td className="p-2 border border-slate-300 font-semibold">{l.trainer}</td>
                     <td className="p-2 border border-slate-300 font-mono">{l.classId}</td>
+                    <td className="p-2 border border-slate-300 font-mono">{l.slot}</td>
                     <td className="p-2 border border-slate-300 font-mono">{l.rollNo}</td>
                     <td className="p-2 border border-slate-300">{l.concern}</td>
                   </tr>
@@ -1021,6 +1017,7 @@ function TeamReportDocument({ report, setReport, editing }) {
           <thead>
             <tr className="bg-[#1e3a5f] text-white">
               <th className="p-2 border border-slate-300">Trainer</th>
+              <th className="p-2 border border-slate-300">Next week plan (Session 3)</th>
               <th className="p-2 border border-slate-300">Carry-over</th>
               <th className="p-2 border border-slate-300">Notes / support needed</th>
               <th className="p-2 border border-slate-300 text-center">Planned hrs</th>
@@ -1030,6 +1027,7 @@ function TeamReportDocument({ report, setReport, editing }) {
             {report.nextWeekPlanRows.map((nw, idx) => (
               <tr key={idx}>
                 <td className="p-2 border border-slate-300 font-semibold">{nw.trainer}</td>
+                <td className="p-2 border border-slate-300">{nw.nextWeekPlan}</td>
                 <td className="p-2 border border-slate-300">
                   <EditableCell
                     editing={editing}

@@ -40,6 +40,10 @@ function normalizeDateStr(v) {
   return String(v).slice(0, 10);
 }
 
+export function nextWeekPlanForSession(session, requestedPlan) {
+  return Number(session.session_number) === 3 ? requestedPlan : session.next_week_plan || '';
+}
+
 function isValidISODate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -1054,7 +1058,7 @@ router.patch('/sessions/:id/report', async (req, res) => {
         testCompletedCount !== null && testCompletedCount !== '' ? Number(testCompletedCount) : null,
         testAvgPercentage !== null && testAvgPercentage !== '' ? Number(testAvgPercentage) : null,
         JSON.stringify(Array.isArray(flaggedLearners) ? flaggedLearners : []),
-        nextWeekPlan,
+        nextWeekPlanForSession(session, nextWeekPlan),
         supportNeeded,
         blockers,
         Number(actualMinutes),
@@ -1176,9 +1180,10 @@ router.post('/assessments', async (req, res) => {
 // WEEKLY TRAINING REPORT (TRAINER & SUPER ADMIN) + TEAM WEEKLY REPORT (SUPER ADMIN ONLY)
 // ============================================================================
 
-function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate, endDate, weekLabel }) {
+export function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate, endDate, weekLabel }) {
   const track = sessions[0]?.course_name || plannerRows[0]?.track_name || '';
   const program = sessions[0]?.program_name || plannerRows[0]?.program_name || '';
+  const getClassId = (session) => String(session.class_id || '').trim() || 'N/A';
 
   let plannedTotalHrs = 0;
   let deliveredTotalHrs = 0;
@@ -1190,13 +1195,11 @@ function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate
     plannedTotalHrs += plannedHrs;
     deliveredTotalHrs += deliveredHrs;
 
-    const classDisplay = `${s.batch_code} (${s.slot_section})`;
     return {
       id: s.id,
       date: formatShortDate(s.session_date),
       rawDate: normalizeDateStr(s.session_date),
-      classDisplay,
-      batchCode: s.batch_code,
+      classId: getClassId(s),
       slotSection: s.slot_section,
       topicCovered: isReported ? (s.topics_covered || s.report_summary || 'Not entered') : (s.plan_topics || 'Pending report'),
       plannedHrs,
@@ -1206,13 +1209,14 @@ function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate
     };
   });
 
-  // Group by batch_code -> Section 2: Students by class
+  // Group by class ID -> Section 2: Students by class
   const byClassMap = new Map();
   for (const s of sessions) {
-    const key = s.batch_code;
+    const key = getClassId(s);
     if (!byClassMap.has(key)) {
       byClassMap.set(key, {
-        classCode: key,
+        classId: key,
+        slots: new Set(),
         enrolled: 0,
         attendancePresent: 0,
         attendanceStrength: 0,
@@ -1223,6 +1227,7 @@ function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate
       });
     }
     const g = byClassMap.get(key);
+    if (s.slot_section) g.slots.add(s.slot_section);
     if (s.students_total) g.enrolled = Math.max(g.enrolled, Number(s.students_total));
     if (calculateAttendancePercentage(s.students_present, s.students_total) !== null) {
       g.attendancePresent += Number(s.students_present);
@@ -1266,7 +1271,8 @@ function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate
     }
 
     return {
-      classCode: c.classCode,
+      classId: c.classId,
+      slots: [...c.slots].sort().join(' + ') || 'N/A',
       enrolled: c.enrolled || 'N/A',
       avgAttendancePct: avgAtt !== null ? `${avgAtt}%` : 'N/A',
       learnersBelow75: c.enrolled > 0 ? c.below75Max : 'N/A',
@@ -1287,7 +1293,8 @@ function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate
       for (const fl of s.flagged_learners) {
         learnersNeedingAttention.push({
           rollNo: fl.rollNo || fl.roll_no || '',
-          classCode: s.batch_code,
+          classId: getClassId(s),
+          slotSection: s.slot_section || 'N/A',
           concern: fl.concern || 'Not entered',
           actionTaken: fl.actionTaken || fl.action || 'Not entered',
         });
@@ -1295,21 +1302,20 @@ function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate
     }
   }
 
-  // Section 4: Next week plan per class
-  const nextWeekRows = [...byClassMap.keys()].map((classCode) => {
-    const classSessions = sessions.filter((s) => s.batch_code === classCode);
-    const customNext = classSessions.find((s) => s.next_week_plan)?.next_week_plan;
-    const carryOver = classSessions.map((s) => s.topics_not_covered).filter(Boolean).join('; ');
-    const plannerNext = plannerRows.map((p) => p.next_week_topics).filter(Boolean).join(' ');
+  // Only Session 3 may provide the next-week plan for its class.
+  const nextWeekRows = [...byClassMap.keys()].map((classId) => {
+    const classSessions = sessions.filter((s) => getClassId(s) === classId);
+    const sessionThree = classSessions
+      .filter((s) => Number(s.session_number) === 3)
+      .sort((a, b) => `${normalizeDateStr(a.session_date)} ${a.start_time}`.localeCompare(`${normalizeDateStr(b.session_date)} ${b.start_time}`))
+      .slice(-1)[0];
     const hrs = Number(
       classSessions.reduce((sum, s) => sum + Number(s.duration_minutes || 0) / 60, 0).toFixed(1)
     );
     return {
-      classCode,
-      topicsToCover:
-        customNext ||
-        [plannerNext, carryOver ? `Carry-over: ${carryOver}` : ''].filter(Boolean).join(' ') ||
-        'Not entered.',
+      classId,
+      slotSection: sessionThree?.slot_section || 'N/A',
+      topicsToCover: sessionThree?.next_week_plan || 'Not entered.',
       plannedHrs: hrs,
     };
   });
@@ -1352,6 +1358,61 @@ function computeTrainerReportPayload({ trainer, sessions, plannerRows, startDate
     nextWeekRows,
     nextWeekTotalHrs: Number(nextWeekRows.reduce((s, r) => s + Number(r.plannedHrs || 0), 0).toFixed(1)),
     anythingWeShouldKnow: helpNeeded,
+  };
+}
+
+export function mergeSavedTrainerReport(generated, saved, sessions) {
+  if (!saved || typeof saved !== 'object') return generated;
+
+  const savedHours = new Map((Array.isArray(saved.hoursRows) ? saved.hoursRows : []).map((row) => [row.id, row]));
+  const savedLearners = new Map(
+    (Array.isArray(saved.learnersNeedingAttention) ? saved.learnersNeedingAttention : []).map((row) => [row.rollNo, row])
+  );
+  const savedClassRows = Array.isArray(saved.classRows) ? saved.classRows : [];
+
+  const classRows = generated.classRows.map((row) => {
+    const batchCodes = new Set(
+      sessions
+        .filter((session) => String(session.class_id || '').trim() === row.classId)
+        .map((session) => session.batch_code)
+    );
+    const previous = savedClassRows.find(
+      (item) => item.classId === row.classId || item.classCode === row.classId || batchCodes.has(item.classCode)
+    );
+    return { ...row, remarks: previous?.remarks ?? row.remarks };
+  });
+
+  const learnersNeedingAttention = generated.learnersNeedingAttention.map((row) => {
+    const previous = savedLearners.get(row.rollNo);
+    return previous
+      ? { ...row, concern: previous.concern ?? row.concern, actionTaken: previous.actionTaken ?? row.actionTaken }
+      : row;
+  });
+  const reportedRollNumbers = new Set(learnersNeedingAttention.map((row) => row.rollNo));
+  for (const previous of Array.isArray(saved.learnersNeedingAttention) ? saved.learnersNeedingAttention : []) {
+    if (previous.rollNo && !reportedRollNumbers.has(previous.rollNo)) {
+      learnersNeedingAttention.push({
+        rollNo: previous.rollNo,
+        classId: 'N/A',
+        slotSection: 'N/A',
+        concern: previous.concern || 'Not entered',
+        actionTaken: previous.actionTaken || 'Not entered',
+      });
+    }
+  }
+
+  return {
+    ...generated,
+    meta: { ...generated.meta, ...(saved.meta || {}) },
+    hoursRows: generated.hoursRows.map((row) => {
+      const previous = savedHours.get(row.id);
+      return previous
+        ? { ...row, topicCovered: previous.topicCovered ?? row.topicCovered, reasonIfDifferent: previous.reasonIfDifferent ?? row.reasonIfDifferent }
+        : row;
+    }),
+    classRows,
+    learnersNeedingAttention,
+    anythingWeShouldKnow: saved.anythingWeShouldKnow ?? generated.anythingWeShouldKnow,
   };
 }
 
@@ -1402,7 +1463,7 @@ router.get('/weekly-report', async (req, res) => {
     res.json({
       generated,
       saved: savedRes.rows[0] || null,
-      report: savedRes.rows[0]?.payload || generated,
+      report: mergeSavedTrainerReport(generated, savedRes.rows[0]?.payload, sessionsRes.rows),
     });
   } catch (err) {
     console.error('[Training] Weekly report error:', err);
@@ -1503,7 +1564,7 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
     let teamDeliveredTotal = 0;
 
     const atAGlance = trainerList.map((t) => {
-      const uniqueClasses = new Set(t.sessions.map((s) => s.batch_code));
+      const uniqueClasses = new Set(t.sessions.map((s) => String(s.class_id || '').trim()).filter(Boolean));
       const planned = Number(t.sessions.reduce((sum, s) => sum + Number(s.duration_minutes || 0) / 60, 0).toFixed(1));
       const delivered = Number(
         t.sessions
@@ -1530,16 +1591,18 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
     for (const t of trainerList) {
       const classMap = new Map();
       for (const s of t.sessions) {
-        if (!classMap.has(s.batch_code)) classMap.set(s.batch_code, []);
-        classMap.get(s.batch_code).push(s);
+        const classId = String(s.class_id || '').trim() || 'N/A';
+        const slot = s.slot_section || 'N/A';
+        const key = `${classId}\u0000${slot}`;
+        if (!classMap.has(key)) classMap.set(key, { classId, slot, sessions: [] });
+        classMap.get(key).sessions.push(s);
       }
-      for (const [classId, cSessions] of classMap.entries()) {
-        const slots = [...new Set(cSessions.map((s) => s.slots_label || s.slot_section))].join(' + ');
+      for (const { classId, slot, sessions: cSessions } of classMap.values()) {
         const hrs = Number(cSessions.reduce((sum, s) => sum + Number(s.duration_minutes || 0) / 60, 0).toFixed(1));
         allocations.push({
           trainer: t.trainerName,
           classId,
-          slots,
+          slot,
           sessions: cSessions.length,
           hours: hrs,
         });
@@ -1556,11 +1619,13 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
     const trainerBreakdowns = trainerList.map((t) => {
       const classMap = new Map();
       for (const s of t.sessions) {
-        if (!classMap.has(s.batch_code)) classMap.set(s.batch_code, []);
-        classMap.get(s.batch_code).push(s);
+        const classId = String(s.class_id || '').trim() || 'N/A';
+        const slot = s.slot_section || 'N/A';
+        const key = `${classId}\u0000${slot}`;
+        if (!classMap.has(key)) classMap.set(key, { classId, slot, sessions: [] });
+        classMap.get(key).sessions.push(s);
       }
-      const rows = [...classMap.entries()].map(([classId, cSessions]) => {
-        const slots = [...new Set(cSessions.map((s) => s.slots_label || s.slot_section))].join(' + ');
+      const rows = [...classMap.values()].map(({ classId, slot, sessions: cSessions }) => {
         const covered = [...new Set(cSessions.filter((s) => s.reported_at || s.status === 'reported').map((s) => s.topics_covered).filter(Boolean))].join('; ') || 'Pending report';
         const notCovered = [...new Set(cSessions.map((s) => s.topics_not_covered || s.reason_if_different).filter(Boolean))].join('; ') || '—';
         const deliveredHrs = Number(
@@ -1569,11 +1634,11 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
             .reduce((sum, s) => sum + Number(s.actual_minutes || 0) / 60, 0)
             .toFixed(1)
         );
-        return { classId, slots, coveredThisWeek: covered, notCovered, deliveredHrs };
+        return { classId, slot, coveredThisWeek: covered, notCovered, deliveredHrs };
       });
       return {
         trainer: t.trainerName,
-        classCount: classMap.size,
+        classCount: new Set([...classMap.values()].map((item) => item.classId)).size,
         rows,
       };
     });
@@ -1593,7 +1658,7 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
     const trainerComparison = topicAreas.map((ta) => {
       const cells = {};
       for (const t of trainerList) {
-        const totalClasses = new Set(t.sessions.map((s) => s.batch_code)).size;
+        const totalClasses = new Set(t.sessions.map((s) => String(s.class_id || '').trim()).filter(Boolean)).size;
         const reportedSessions = t.sessions.filter((s) => s.reported_at || s.status === 'reported');
         if (reportedSessions.length === 0) {
           cells[t.trainerName] = { status: 'grey', text: 'Not reported yet' };
@@ -1605,7 +1670,8 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
               const txt = `${s.topics_covered || ''} ${s.report_summary || ''}`.toLowerCase();
               return ta.keywords.length === 0 || ta.keywords.some((kw) => txt.includes(kw));
             })
-            .map((s) => s.batch_code)
+            .map((s) => String(s.class_id || '').trim())
+            .filter(Boolean)
         );
         const count = matchedClasses.size;
         if (count >= totalClasses && totalClasses > 0) {
@@ -1633,24 +1699,28 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
 
       for (const s of t.sessions) {
         if (s.students_total) {
-          classMaxEnrolled.set(s.batch_code, Math.max(classMaxEnrolled.get(s.batch_code) || 0, Number(s.students_total)));
+          const classId = String(s.class_id || '').trim() || 'N/A';
+          classMaxEnrolled.set(classId, Math.max(classMaxEnrolled.get(classId) || 0, Number(s.students_total)));
         }
         if (calculateAttendancePercentage(s.students_present, s.students_total) !== null) {
-          if (!classAttendance.has(s.batch_code)) {
-            classAttendance.set(s.batch_code, { present: 0, strength: 0 });
+          const classId = String(s.class_id || '').trim() || 'N/A';
+          if (!classAttendance.has(classId)) {
+            classAttendance.set(classId, { present: 0, strength: 0 });
           }
-          const attendance = classAttendance.get(s.batch_code);
+          const attendance = classAttendance.get(classId);
           attendance.present += Number(s.students_present);
           attendance.strength += Number(s.students_total);
         }
         if (s.learners_below_75 !== null && s.learners_below_75 !== undefined) {
-          classBelow.set(s.batch_code, Math.max(classBelow.get(s.batch_code) || 0, Number(s.learners_below_75)));
+          const classId = String(s.class_id || '').trim() || 'N/A';
+          classBelow.set(classId, Math.max(classBelow.get(classId) || 0, Number(s.learners_below_75)));
         }
         if (Array.isArray(s.flagged_learners)) {
           for (const fl of s.flagged_learners) {
             learnersToFollowUp.push({
               trainer: t.trainerName,
-              classId: s.batch_code,
+              classId: String(s.class_id || '').trim() || 'N/A',
+              slot: s.slot_section || 'N/A',
               rollNo: fl.rollNo || fl.roll_no || '',
               concern: fl.concern || 'Attendance concern',
             });
@@ -1684,12 +1754,16 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
 
     // 5. Next week plan and carry-over
     const nextWeekPlanRows = trainerList.map((t) => {
-      const carry = [...new Set(t.sessions.map((s) => s.topics_not_covered || s.next_week_plan).filter(Boolean))].join('; ') || 'Continue planned curriculum';
+      const carry = [...new Set(t.sessions.map((s) => s.topics_not_covered).filter(Boolean))].join('; ') || 'Continue planned curriculum';
+      const nextWeekPlan = [...new Set(
+        t.sessions.filter((s) => Number(s.session_number) === 3).map((s) => s.next_week_plan).filter(Boolean)
+      )].join('; ') || 'Not entered';
       const notes = [...new Set(t.sessions.map((s) => s.support_needed || s.blockers).filter(Boolean))].join('; ') || 'No support notes entered';
       const plannedHrs = Number(t.sessions.reduce((sum, s) => sum + Number(s.duration_minutes || 0) / 60, 0).toFixed(1));
       return {
         trainer: t.trainerName,
         carryOver: carry,
+        nextWeekPlan,
         notesSupport: notes,
         plannedHrs,
       };
@@ -1726,10 +1800,41 @@ router.get('/weekly-team-report', requireRole('super_admin'), async (req, res) =
       nextWeekPlanRows,
     };
 
+    const savedPayload = savedRes.rows[0]?.payload;
+    const savedBreakdowns = new Map((savedPayload?.trainerBreakdowns || []).map((item) => [item.trainer, item]));
+    const savedNextWeekRows = new Map((savedPayload?.nextWeekPlanRows || []).map((item) => [item.trainer, item]));
+    const report = savedPayload && typeof savedPayload === 'object'
+      ? {
+          ...generated,
+          meta: { ...generated.meta, ...(savedPayload.meta || {}) },
+          trainerBreakdowns: generated.trainerBreakdowns.map((trainer) => {
+            const previous = savedBreakdowns.get(trainer.trainer);
+            return {
+              ...trainer,
+              rows: trainer.rows.map((row) => {
+                const oldRow = (Array.isArray(previous?.rows) ? previous.rows : []).find(
+                  (item) => item.classId === row.classId && item.slot === row.slot ||
+                    item.slot === undefined && String(item.slots || '').split(' + ').includes(row.slot)
+                );
+                return oldRow
+                  ? { ...row, coveredThisWeek: oldRow.coveredThisWeek ?? row.coveredThisWeek, notCovered: oldRow.notCovered ?? row.notCovered }
+                  : row;
+              }),
+            };
+          }),
+          nextWeekPlanRows: generated.nextWeekPlanRows.map((row) => {
+            const previous = savedNextWeekRows.get(row.trainer);
+            return previous
+              ? { ...row, carryOver: previous.carryOver ?? row.carryOver, notesSupport: previous.notesSupport ?? row.notesSupport }
+              : row;
+          }),
+        }
+      : generated;
+
     res.json({
       generated,
       saved: savedRes.rows[0] || null,
-      report: savedRes.rows[0]?.payload || generated,
+      report,
     });
   } catch (err) {
     console.error('[Training] Team weekly report error:', err);

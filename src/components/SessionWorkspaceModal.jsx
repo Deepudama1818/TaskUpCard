@@ -215,6 +215,7 @@ export default function SessionWorkspaceModal({ session, onClose, onSaved, onOpe
         body: JSON.stringify({
           ...reportForm,
           reportedPortalExerciseStatus: reportForm.portalExerciseStatus,
+          nextWeekPlan: Number(session.session_number) === 3 ? reportForm.nextWeekPlan : '',
         }),
       });
       if (assessmentSummary) {
@@ -707,17 +708,21 @@ export default function SessionWorkspaceModal({ session, onClose, onSaved, onOpe
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Next Week Plan</label>
-                  <input
-                    type="text"
-                    value={reportForm.nextWeekPlan}
-                    onChange={(e) => setReportForm({ ...reportForm, nextWeekPlan: e.target.value })}
-                    placeholder="Topics planned for next week..."
-                    className="w-full px-3 py-2 text-xs border"
-                  />
-                </div>
-                <div>
+                {Number(session.session_number) === 3 && (
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Next Week Plan <span className="text-emerald-500">(Session 3 · applies to the whole week)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={reportForm.nextWeekPlan}
+                      onChange={(e) => setReportForm({ ...reportForm, nextWeekPlan: e.target.value })}
+                      placeholder="Topics planned for next week..."
+                      className="w-full px-3 py-2 text-xs border"
+                    />
+                  </div>
+                )}
+                <div className={Number(session.session_number) === 3 ? '' : 'sm:col-span-2'}>
                   <label className="block text-xs font-semibold mb-1">Anything We Should Know / Help Needed</label>
                   <input
                     type="text"
