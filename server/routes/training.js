@@ -1045,7 +1045,7 @@ router.patch('/sessions/:id/report', async (req, res) => {
         topicsNotCovered,
         reasonIfDifferent,
         reportSummary || topicsCovered,
-        portalExerciseStatus,
+        reportedPortalExerciseStatus,
         presentCount,
         classStrength,
         computedAttendance,

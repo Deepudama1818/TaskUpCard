@@ -151,6 +151,63 @@ export default function SessionWorkspaceModal({ session, onClose, onSaved, onOpe
 
   const handleSaveReport = async (e) => {
     e.preventDefault();
+    const outcome = reportForm.dayOutcome;
+    const attendanceFieldsProvided = reportForm.studentsPresent !== '' || reportForm.studentsTotal !== '';
+    const present = reportForm.studentsPresent === '' ? null : Number(reportForm.studentsPresent);
+    const strength = reportForm.studentsTotal === '' ? null : Number(reportForm.studentsTotal);
+    const learnersBelow75 = reportForm.learnersBelow75 === '' ? null : Number(reportForm.learnersBelow75);
+    const passRatePct = reportForm.passRatePct === '' ? null : Number(reportForm.passRatePct);
+
+    if (!['conducted', 'partial', 'rescheduled', 'cancelled'].includes(outcome)) {
+      notify('Select an outcome for this slot.', 'error');
+      return;
+    }
+    if (
+      reportForm.actualMinutes === '' ||
+      !Number.isFinite(Number(reportForm.actualMinutes)) ||
+      Number(reportForm.actualMinutes) < 0 ||
+      Number(reportForm.actualMinutes) > 480 ||
+      !Number.isInteger(Number(reportForm.actualMinutes))
+    ) {
+      notify('Enter delivered minutes between 0 and 480.', 'error');
+      return;
+    }
+    if (!['Yes', 'No'].includes(reportForm.portalExerciseStatus)) {
+      notify('Select the actual portal exercise status.', 'error');
+      return;
+    }
+    if (!reportForm.topicsCovered.trim()) {
+      notify('Enter the topics covered in this slot.', 'error');
+      return;
+    }
+    if (
+      (['conducted', 'partial'].includes(outcome) || attendanceFieldsProvided) &&
+      (present === null ||
+        strength === null ||
+        !Number.isInteger(present) ||
+        !Number.isInteger(strength) ||
+        present < 0 ||
+        strength <= 0 ||
+        present > strength)
+    ) {
+      notify('Enter valid whole-number attendance counts, with present no greater than class strength.', 'error');
+      return;
+    }
+    if (learnersBelow75 !== null && (!Number.isInteger(learnersBelow75) || learnersBelow75 < 0)) {
+      notify('Enter a non-negative whole number for learners below 75%.', 'error');
+      return;
+    }
+    if (
+      passRatePct !== null &&
+      (!Number.isFinite(passRatePct) ||
+        passRatePct < 0 ||
+        passRatePct > 100 ||
+        Math.abs(passRatePct * 10 - Math.round(passRatePct * 10)) > 1e-8)
+    ) {
+      notify('Enter a pass rate from 0 to 100, using up to one decimal place.', 'error');
+      return;
+    }
+
     setSaving(true);
     try {
       await apiRequest(`/api/training/sessions/${session.id}/report`, {
@@ -435,7 +492,7 @@ export default function SessionWorkspaceModal({ session, onClose, onSaved, onOpe
 
           {/* Direct Slot Reporting Form */}
           {editingReport && canReport && (
-            <form onSubmit={handleSaveReport} className="glass-surface rounded-2xl p-5 space-y-4">
+            <form noValidate onSubmit={handleSaveReport} className="glass-surface rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-extrabold text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" /> Report This Slot ({session.slot_section} · {session.time_label})
