@@ -50,7 +50,7 @@ function WorkspaceShell() {
     setVisitedTabs((visited) => visited.has(tab) ? visited : new Set([...visited, tab]));
   }, []);
 
-  // When a freelancer opens their account, land directly on their Training Calendar
+  // Trainers land directly on their Training Calendar.
   useEffect(() => {
     if (!user) {
       roleDefaultAppliedRef.current = null;
@@ -58,7 +58,7 @@ function WorkspaceShell() {
     }
     if (roleDefaultAppliedRef.current !== user.id) {
       roleDefaultAppliedRef.current = user.id;
-      if (user.role === 'freelancer') {
+      if (['freelancer', 'internal_trainer'].includes(user.role)) {
         navigateToTab('calendar');
       } else {
         navigateToTab('dashboard');

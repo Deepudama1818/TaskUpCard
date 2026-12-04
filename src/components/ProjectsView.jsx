@@ -84,7 +84,7 @@ export default function ProjectsView({ users = [], onOpenTask, refreshSignal, on
     setForm({
       name: '',
       description: '',
-      manager_id: users.find((u) => u.role !== 'freelancer')?.id || '',
+      manager_id: users.find((u) => !['freelancer', 'internal_trainer'].includes(u.role))?.id || '',
       status: 'active',
       start_date: new Date().toISOString().slice(0, 10),
       end_date: '',
@@ -500,7 +500,7 @@ export default function ProjectsView({ users = [], onOpenTask, refreshSignal, on
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
                   >
                     {users
-                      .filter((u) => u.role !== 'freelancer')
+                      .filter((u) => !['freelancer', 'internal_trainer'].includes(u.role))
                       .map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name}

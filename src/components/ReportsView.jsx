@@ -82,7 +82,7 @@ export default function ReportsView({ projects = [], users = [], refreshSignal }
           Analytics & Reports
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Completion velocity, project delivery rates, and freelancer productivity metrics.
+          Completion velocity, project delivery rates, and freelancer and internal trainer productivity.
         </p>
       </div>
 
@@ -123,15 +123,15 @@ export default function ReportsView({ projects = [], users = [], refreshSignal }
         </div>
         {isPrivileged && (
           <div>
-            <label className="block text-[11px] font-medium text-slate-400 mb-1">Freelancer</label>
+            <label className="block text-[11px] font-medium text-slate-400 mb-1">Freelancer / Internal Trainer</label>
             <select
               value={filters.freelancerId}
               onChange={(e) => setFilters({ ...filters, freelancerId: e.target.value })}
               className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
             >
-              <option value="all">All Freelancers</option>
+              <option value="all">All Trainers</option>
               {users
-                .filter((u) => u.role === 'freelancer')
+                .filter((u) => ['freelancer', 'internal_trainer'].includes(u.role))
                 .map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}

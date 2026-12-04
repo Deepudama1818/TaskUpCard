@@ -539,12 +539,12 @@ router.post('/import', requireRole('super_admin', 'project_manager'), async (req
          FROM users u
          JOIN roles r ON r.id = u.role_id
          WHERE u.id = ANY($1::uuid[])
-           AND r.name IN ('freelancer', 'project_manager', 'super_admin')
+           AND r.name IN ('freelancer', 'internal_trainer', 'project_manager', 'super_admin')
            AND u.status = 'active'`,
         [trainerIds]
       );
       if (validTrainers.rowCount !== trainerIds.length) {
-        throw Object.assign(new Error('Every timetable row must map to an active freelancer, Project Manager, or Super Admin account.'), { statusCode: 400 });
+        throw Object.assign(new Error('Every timetable row must map to an active trainer, Project Manager, or Super Admin account.'), { statusCode: 400 });
       }
 
       const locks = await client.query(
@@ -848,11 +848,11 @@ router.post('/sessions', requireRole('super_admin', 'project_manager'), async (r
     const trainer = await query(
       `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
        WHERE u.id = $1 AND u.status = 'active'
-         AND r.name IN ('freelancer', 'project_manager', 'super_admin')`,
+         AND r.name IN ('freelancer', 'internal_trainer', 'project_manager', 'super_admin')`,
       [trainerId]
     );
     if (trainer.rowCount === 0) {
-      return res.status(400).json({ error: 'Select an active freelancer, Project Manager, or Super Admin.' });
+      return res.status(400).json({ error: 'Select an active trainer, Project Manager, or Super Admin.' });
     }
 
     const duplicate = await query(

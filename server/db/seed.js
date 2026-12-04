@@ -84,6 +84,24 @@ export async function runSeed() {
     `);
   }
 
+  const internalTrainerRole = await pool.query(
+    `INSERT INTO roles (name, label, description)
+     VALUES ('internal_trainer', 'Internal Trainer', 'Internal trainer with the same access as a freelancer.')
+     ON CONFLICT (name) DO UPDATE SET
+       label = EXCLUDED.label,
+       description = EXCLUDED.description
+     RETURNING id`
+  );
+  const projectManagerRole = await pool.query("SELECT id FROM roles WHERE name = 'project_manager'");
+  if (projectManagerRole.rowCount > 0) {
+    await pool.query(
+      `UPDATE users
+       SET role_id = $1, updated_at = NOW()
+       WHERE LOWER(email) = LOWER($2) AND role_id = $3`,
+      [internalTrainerRole.rows[0].id, 'shree.varsha@iamneo.ai', projectManagerRole.rows[0].id]
+    );
+  }
+
   const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD;
   if (!superAdminPassword) {
     throw new Error('[DB] SUPER_ADMIN_PASSWORD is required to seed the default Super Admin.');

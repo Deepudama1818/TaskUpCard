@@ -274,7 +274,7 @@ export default function TaskModal({ open, onClose, onSaved, initialProjectId = '
                       />
                       <span className="truncate font-medium">{u.name}</span>
                       <span className="text-slate-400 text-[11px] ml-auto shrink-0">
-                        {u.role === 'freelancer' ? 'Freelancer' : u.role_label?.split(' ')[0]}
+                        {u.role === 'freelancer' ? 'Freelancer' : u.role_label}
                       </span>
                     </label>
                   );

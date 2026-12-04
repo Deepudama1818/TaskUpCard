@@ -248,10 +248,10 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Team & Freelancers
+            Team & Trainers
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Manage super admins, project managers, external freelancers, skills, and task capacity.
+            Manage super admins, project managers, internal trainers, external freelancers, skills, and task capacity.
           </p>
         </div>
 
@@ -299,6 +299,7 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
             { id: 'super_admin', label: 'Super Admins' },
             { id: 'project_manager', label: 'Managers' },
             { id: 'freelancer', label: 'Freelancers' },
+            { id: 'internal_trainer', label: 'Internal Trainers' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -518,6 +519,7 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
                     <option value="super_admin">Super Admin</option>
                     <option value="project_manager">Project Manager</option>
                     <option value="freelancer">Freelancer</option>
+                    <option value="internal_trainer">Internal Trainer</option>
                   </select>
                 </div>
                 <div>
@@ -680,6 +682,7 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
                         className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-950/60"
                       >
                         <option value="freelancer">Freelancer</option>
+                        <option value="internal_trainer">Internal Trainer</option>
                         <option value="project_manager">Project Manager</option>
                         <option value="super_admin">Super Admin</option>
                       </select>
@@ -767,6 +770,7 @@ export default function FreelancersView({ projects = [], refreshSignal, onTrigge
                       <option value="super_admin">Super Admin</option>
                       <option value="project_manager">Project Manager</option>
                       <option value="freelancer">Freelancer</option>
+                      <option value="internal_trainer">Internal Trainer</option>
                     </select>
                   </div>
                 ) : (

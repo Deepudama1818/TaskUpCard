@@ -50,7 +50,7 @@ export default function WeeklyReportModal({
   users = [],
   onClose,
 }) {
-  const { user, isSuperAdmin } = useAuth();
+  const { user, isPrivileged } = useAuth();
   const { notify } = useToast();
   const printAreaRef = useRef(null);
 
@@ -187,13 +187,13 @@ export default function WeeklyReportModal({
               {mode === 'team' ? 'Weekly Team Report (Super Admin)' : 'Weekly Training Report'}
             </h2>
 
-            {mode === 'trainer' && isSuperAdmin && (
+            {mode === 'trainer' && isPrivileged && (
               <select
                 value={selectedTrainerId}
                 onChange={(e) => setSelectedTrainerId(e.target.value)}
                 className="px-3 py-1.5 text-xs font-semibold border"
               >
-                {users.filter((u) => ['freelancer', 'project_manager', 'super_admin'].includes(u.role)).map((u) => (
+                {users.filter((u) => ['freelancer', 'internal_trainer', 'project_manager', 'super_admin'].includes(u.role)).map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.role_label || u.role})
                   </option>

@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { query, withTransaction } from '../db/pool.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { sendInvitationEmail } from '../services/email.js';
+import { isTrainerRole } from '../services/permissions.js';
 
 const router = express.Router();
 
@@ -16,7 +17,7 @@ router.get('/', async (req, res) => {
     const params = [];
     const conditions = [];
 
-    if (req.user.role === 'freelancer') {
+    if (isTrainerRole(req.user.role)) {
       // Freelancers can see active workspace members on shared projects or managers (for @mentions/collaboration)
       params.push(req.user.id);
       conditions.push(`(

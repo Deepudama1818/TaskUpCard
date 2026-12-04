@@ -9,7 +9,7 @@ import { useToast } from '../context/ToastContext.jsx';
 
 export default function TimetableImporterModal({ open, onClose, users = [], onImported, initialTab = 'timetable' }) {
   const { notify } = useToast();
-  const assignees = users.filter((u) => ['freelancer', 'project_manager', 'super_admin'].includes(u.role));
+  const assignees = users.filter((u) => ['freelancer', 'internal_trainer', 'project_manager', 'super_admin'].includes(u.role));
   const [tab, setTab] = useState(initialTab); // timetable | planner
 
   // Timetable state

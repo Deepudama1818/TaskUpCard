@@ -4,6 +4,10 @@ export function isPrivilegedRole(roleName) {
   return roleName === 'super_admin' || roleName === 'project_manager';
 }
 
+export function isTrainerRole(roleName) {
+  return roleName === 'freelancer' || roleName === 'internal_trainer';
+}
+
 export async function canAccessProject(user, projectId) {
   if (!user) return false;
   if (isPrivilegedRole(user.role)) return true;

@@ -165,8 +165,8 @@ export default function CalendarView({ projects = [], users = [], onOpenTask, re
   const { user, isPrivileged } = useAuth();
   const { notify } = useToast();
   const isSuperAdmin = user?.role === 'super_admin';
-  const assignableUsers = users.filter((u) => ['freelancer', 'project_manager', 'super_admin'].includes(u.role));
-  const defaultAssignee = assignableUsers.find((u) => u.role === 'freelancer') || assignableUsers[0];
+  const assignableUsers = users.filter((u) => ['freelancer', 'internal_trainer', 'project_manager', 'super_admin'].includes(u.role));
+  const defaultAssignee = assignableUsers.find((u) => ['freelancer', 'internal_trainer'].includes(u.role)) || assignableUsers[0];
 
   const [anchorDate, setAnchorDate] = useState(() => new Date());
   const [displayMode, setDisplayMode] = useState('calendar'); // calendar | table
@@ -355,7 +355,7 @@ export default function CalendarView({ projects = [], users = [], onOpenTask, re
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {(user?.role === 'freelancer' || isSuperAdmin) && (
+          {(user?.role === 'freelancer' || user?.role === 'internal_trainer' || isPrivileged) && (
             <button
               type="button"
               onClick={() => setReportModalMode('trainer')}

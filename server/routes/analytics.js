@@ -106,7 +106,7 @@ router.get('/dashboard', async (req, res) => {
               JOIN roles r ON r.id = u.role_id
               LEFT JOIN task_assignees ta ON ta.user_id = u.id
               LEFT JOIN tasks t ON t.id = ta.task_id AND t.is_archived = FALSE
-              WHERE r.name = 'freelancer' AND u.status = 'active'
+              WHERE r.name IN ('freelancer', 'internal_trainer') AND u.status = 'active'
               GROUP BY u.id
               ORDER BY active_count DESC, u.name ASC
             `)
@@ -222,7 +222,7 @@ router.get('/reports', async (req, res) => {
          JOIN roles r ON r.id = u.role_id
          LEFT JOIN task_assignees ta ON ta.user_id = u.id
          LEFT JOIN tasks t ON t.id = ta.task_id AND ${whereClause}
-         WHERE r.name = 'freelancer' ${!privileged ? `AND u.id = '${req.user.id}'` : ''}
+         WHERE r.name IN ('freelancer', 'internal_trainer') ${!privileged ? `AND u.id = '${req.user.id}'` : ''}
          GROUP BY u.id
          ORDER BY completed_count DESC, assigned_count DESC`,
         params
@@ -268,7 +268,7 @@ router.get('/reports', async (req, res) => {
        FROM users u
        JOIN roles r ON r.id = u.role_id
        LEFT JOIN training_sessions ts ON ts.trainer_id = u.id
-       WHERE r.name IN ('freelancer', 'super_admin', 'project_manager') ${!privileged ? `AND u.id = '${req.user.id}'` : ''}
+       WHERE r.name IN ('freelancer', 'internal_trainer', 'super_admin', 'project_manager') ${!privileged ? `AND u.id = '${req.user.id}'` : ''}
        GROUP BY u.id
        HAVING COUNT(ts.id) > 0
        ORDER BY total_sessions DESC, u.name ASC`
