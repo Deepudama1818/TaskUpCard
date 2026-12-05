@@ -900,7 +900,6 @@ export default function TaskDetailDrawer({ taskId, users = [], onClose, onOpenTa
                       ref={fileInputRef}
                       type="file"
                       multiple
-                      accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.zip"
                       onChange={(e) => handleUploadAttachments(e.target.files)}
                       className="hidden"
                     />
@@ -918,7 +917,7 @@ export default function TaskDetailDrawer({ taskId, users = [], onClose, onOpenTa
 
                 {task.attachments.length === 0 ? (
                   <p className="text-xs text-slate-400">
-                    Supports PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, PNG, JPG, and ZIP up to 15 MB.
+                    Any file type up to 15 MB per file.
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
@@ -1176,7 +1175,6 @@ export default function TaskDetailDrawer({ taskId, users = [], onClose, onOpenTa
                           ref={commentFileRef}
                           type="file"
                           multiple
-                          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.zip"
                           onChange={(e) => setCommentFiles(Array.from(e.target.files || []))}
                           className="hidden"
                         />

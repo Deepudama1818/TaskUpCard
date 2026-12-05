@@ -49,6 +49,10 @@ The demo project manager and freelancer accounts use `TaskUp2026!` for sample da
 
 Any Super Admin can create additional **Super Admins**, **Project Managers**, or **Freelancers**, edit roles, deactivate/reactivate accounts, or permanently delete users from **Team & Freelancers**.
 
+## Task Attachments
+
+Task cards and comments accept files of any type, including HTML and CSV. Files are limited to 15 MB each; task attachments allow up to 8 files per upload and comment attachments up to 5.
+
 ## Deploying to Render
 
 This repository includes a `render.yaml` Blueprint for one-click or manual deployment on **Render** as a single full-stack Web Service (Express + Socket.IO + Vite production bundle).

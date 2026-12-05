@@ -41,34 +41,9 @@ if (!isS3Configured && !fs.existsSync(UPLOAD_ROOT)) {
   fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
 }
 
-export const ALLOWED_EXTENSIONS = new Set([
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.xls',
-  '.xlsx',
-  '.ppt',
-  '.pptx',
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.zip',
-]);
-
-export const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-powerpoint',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'image/png',
-  'image/jpeg',
-  'application/zip',
-  'application/x-zip-compressed',
-  'application/octet-stream',
-]);
+export function allowAnyFileType(_req, _file, cb) {
+  cb(null, true);
+}
 
 const diskStorage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -86,20 +61,7 @@ export const uploadMiddleware = multer({
   limits: {
     fileSize: 15 * 1024 * 1024, // 15 MB
   },
-  fileFilter: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
-      return cb(
-        new Error(
-          `Unsupported file extension (${ext}). Allowed: PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, PNG, JPG/JPEG, ZIP.`
-        )
-      );
-    }
-    if (file.mimetype && !ALLOWED_MIME_TYPES.has(file.mimetype)) {
-      return cb(new Error(`Unsupported MIME type (${file.mimetype}).`));
-    }
-    cb(null, true);
-  },
+  fileFilter: allowAnyFileType,
 });
 
 export function resolveSafeStoragePath(storageKey) {
